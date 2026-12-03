@@ -116,6 +116,9 @@
     function rgb(h) { var n = parseInt(h, 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
     function hex(c) { return "#" + c.map(function (v) { return ("0" + Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16)).slice(-2); }).join(""); }
     var KEYS = ["top", "mid", "low", "hor", "d1", "d2", "d3", "sun"];
+    // Dark mode only: once the sun is well up, the midday sky settles into a warm amber haze
+    // instead of bright blue, so the hero sits quietly among the dark tiles. Dawn and dusk are untouched.
+    var AMBER = { top: "2e2632", mid: "7a5646", low: "c98950", hor: "efc68c", d1: "a66a3c", d2: "7a4325", d3: "4a2714" };
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
     function state() {
@@ -128,6 +131,16 @@
         var a = rgb(A[j + 1]), b = rgb(B[j + 1]);
         c[k] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
       });
+      var glow = A[9] + (B[9] - A[9]) * f, dark = doc.classList.contains("skin-navy"), w = 0;
+      if (dark) {
+        w = clamp((e - 4) / 16, 0, 1);
+        w = w * w * (3 - 2 * w);
+        Object.keys(AMBER).forEach(function (k) {
+          var a = rgb(AMBER[k]);
+          c[k] = c[k].map(function (v, n) { return v + (a[n] - v) * 0.75 * w; });
+        });
+        glow += (Math.max(glow, 0.6) - glow) * w;
+      }
       var mobile = window.matchMedia && matchMedia("(max-width: 760px)").matches, hz = mobile ? 0.42 : 0.58;
       // The sun arcs across the right of the scene (morning at the edge, evening toward the middle),
       // so it never sits behind the quote.
@@ -137,8 +150,8 @@
         x: mobile ? 0.84 - p * 0.2 : 0.93 - p * 0.24,
         y: hz - clamp(e, -12, 80) / 80 * (hz - 0.1),
         scale: 1 + 0.25 * clamp(1 - e / 12, 0, 1),
-        glow: A[9] + (B[9] - A[9]) * f, stars: A[10] + (B[10] - A[10]) * f,
-        ink: e >= 14 ? "dark" : "light",
+        glow: glow, stars: A[10] + (B[10] - A[10]) * f,
+        ink: e >= 14 && !dark ? "dark" : "light",
         vis: clamp((e + 3.5) / 2.7, 0, 1),
         up: e > -0.833
       };
@@ -161,6 +174,8 @@
     }
     apply();
     setInterval(apply, cycle ? 120 : 20000);
+    // Switching themes re-lights the scene straight away.
+    if (window.MutationObserver) new MutationObserver(apply).observe(doc, { attributes: true, attributeFilter: ["class"] });
     window.addEventListener("resize", function () { if (cur && cur.mobile !== (window.matchMedia && matchMedia("(max-width: 760px)").matches)) apply(); });
 
     // Clock tile: the next sunrise or sunset, counted down.
