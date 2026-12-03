@@ -15,16 +15,20 @@ python3 build.py
 | --- | --- |
 | `build.py` | Shared head, top bar and footer, the Home, Contact, Privacy and 404 pages, structured data, redirects for retired pages, sitemap, and the version stamp |
 | `site.css` | The whole design (light and navy) |
-| `site.js` | Theme switch, TV SmartHub theme tabs, live App Store details, contact form, 404 lock game, console note |
+| `site.js` | Theme switch, tile spotlight, live clock, real-sun sky, performance readout, WebGPU loader, live App Store details, contact form, 404 lock game, console note |
+| `desert.js` | The WebGPU desert in the homepage hero (loaded only where WebGPU exists) |
 
 The site is a project showcase, not a services pitch, in a "Deep Desert" look inspired by (not copied from) the recent Dune films: a dusk sky over dunes, dark sandstone tiles, spice-orange accents, Cormorant Garamond italic for display lines, Michroma for labels and Inter for text. The homepage is a grid of tiles: the epigraph, a live Tampa clock, Plants in Pocket and Gridless side by side, Fintley, "In the workshop," and a contact strip.
 
 ## Features
 
-- **Dark by default**, with a light "desert daylight" mode from the switch in the top bar. Remembered per visitor; applied before first paint.
+- **Dark by default**, with a light "desert daylight" mode from the switch in the top bar. Remembered per visitor; applied before first paint, and re-checked when a prerendered or back/forward-cached page is shown.
+- **Real Tampa sun:** the hero's sky, dunes, sun position and text color follow the actual sun over Tampa (solar position computed in the browser), from dawn through a bright noon desert to dusk and a starry night. The clock tile counts down to the next sunrise or sunset. Preview any time with `?sky=19:30` (Tampa time) or watch a whole day in a minute with `?sky=cycle`.
+- **Live WebGPU desert:** where WebGPU exists, `desert.js` paints the hero in real time with one fragment shader: sculpted, side-lit dunes in three layers, the sun and its horizon flare, heat shimmer at midday, sand lifting off the crests, stars at night. It follows the pointer and the scroll, runs only while the hero is on screen, lowers its resolution on slow machines, and draws one still frame for visitors who prefer reduced motion. The CSS scene underneath stays as the fallback and is hidden only after the first GPU frame is up. A small "Rendered live · WebGPU" label appears when it is running.
+- **Instant navigation:** Speculation Rules prerender same-site pages on hover (never `/gridless/`), and cross-document view transitions morph the wordmark, nav and footer between pages, with "Say hello" flowing into the Contact heading.
+- **Measured in your browser:** the clock tile shows this page's load time (largest contentful paint, or "Instant" when it was prerendered), its total weight, and whether the hero is rendered by WebGPU or CSS.
+- **Scroll-driven animation:** tiles settle in as they scroll into view, the dunes rise and the sun sinks as the hero scrolls away, and a hairline under the top bar tracks the page. Pure CSS, only where supported, off with reduced motion.
 - **Tile spotlight:** on devices with a pointer, a soft spice glow and a sand-colored edge follow the cursor across each tile.
-- **Live Tampa clock** (America/New_York) with the build hash.
-- **TV SmartHub theme tabs** that cycle through the holiday themes until a visitor picks one.
 - **Live App Store details** for Plants in Pocket (rating, version, last update, price) from Apple's public lookup API, cached for 6 hours.
 - **Contact form** (name, email, message) posts to FormSubmit and lands in contact@fintlock.com. If sending fails, the visitor gets a prepared email instead.
 - **Version stamp** in every footer, in `<meta name="fintlock-version">`, and in `version.json`.

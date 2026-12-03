@@ -3,23 +3,33 @@
   "use strict";
   var doc = document.documentElement;
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var me = document.currentScript, V = me && me.src.indexOf("?v=") > 0 ? me.src.split("?v=")[1] : "";
 
   function store(key, val) {
     try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; }
   }
 
   // ---- Light / navy switch (the class is set before paint by an inline script in <head>)
+  function skinChrome() {
+    var navy = doc.classList.contains("skin-navy");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", navy ? "#0d0907" : "#efe5d4");
+    document.querySelectorAll(".skin-btn").forEach(function (btn) {
+      btn.setAttribute("aria-label", navy ? "Switch to light mode" : "Switch to dark mode");
+    });
+  }
+  skinChrome();
   document.querySelectorAll(".skin-btn").forEach(function (btn) {
-    function label() { btn.setAttribute("aria-label", doc.classList.contains("skin-navy") ? "Switch to light mode" : "Switch to dark mode"); }
-    label();
     btn.addEventListener("click", function () {
       var navy = doc.classList.toggle("skin-navy");
       store("fl-skin", navy ? "navy" : "light");
-      var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", navy ? "#0d0907" : "#efe5d4");
-      label();
+      skinChrome();
     });
   });
+  // A page prerendered (or kept in the back/forward cache) before the visitor switched themes catches up on show.
+  function syncSkin() { doc.classList.toggle("skin-navy", store("fl-skin") !== "light"); skinChrome(); }
+  if (document.prerendering) document.addEventListener("prerenderingchange", syncSkin, { once: true });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) syncSkin(); });
 
   // ---- Tile spotlight: the glow and border follow the pointer
   if (window.matchMedia && matchMedia("(hover: hover)").matches) {
@@ -45,37 +55,174 @@
     setInterval(tick, 1000);
   });
 
-  // ---- TV SmartHub teaser: cycle the themes until someone picks one
-  document.querySelectorAll("[data-tv]").forEach(function (host) {
-    var tabs = [].slice.call(host.querySelectorAll("[role=tab]"));
-    var imgs = [].slice.call(host.querySelectorAll(".bezel img"));
-    if (!tabs.length || tabs.length !== imgs.length) return;
-    var cur = 0, timer = null, picked = false;
-    function show(i) {
-      cur = i;
-      tabs.forEach(function (t, n) { t.setAttribute("aria-selected", String(n === i)); t.tabIndex = n === i ? 0 : -1; });
-      imgs.forEach(function (m, n) { m.classList.toggle("on", n === i); });
+
+  // ---- Desert sky: the hero follows the real sun over Tampa.
+  // ?sky=19:30 pins the time of day (Tampa time); ?sky=cycle plays a whole day in one minute.
+  var Sky = (function () {
+    var host = document.querySelector("[data-sky]");
+    if (!host) return null;
+    var LAT = 27.9506, LON = -82.4572, R = Math.PI / 180, TZ = "America/New_York";
+    var q = (location.search.match(/[?&]sky=([^&#]+)/) || [])[1] || "";
+    var cycle = q === "cycle", pin = /^\d{1,2}(:\d{2})?$/.test(q) ? q.split(":") : null, t0 = Date.now();
+
+    function solar(d) {
+      var n = d.getTime() / 864e5 + 2440587.5 - 2451545;
+      var L = (280.46 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * R;
+      var lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * R, eps = (23.439 - 4e-7 * n) * R;
+      var ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+      var ha = ((18.697374558 + 24.06570982441908 * n) % 24) * 15 * R + LON * R - ra, lat = LAT * R;
+      var el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+      var az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha));
+      return { elev: el / R, az: (az / R + 360) % 360 };
     }
-    function stop() { clearInterval(timer); timer = null; }
-    tabs.forEach(function (t, n) {
-      t.addEventListener("click", function () { picked = true; stop(); show(n); });
-      t.addEventListener("keydown", function (e) {
-        var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!d) return;
-        e.preventDefault(); picked = true; stop();
-        var next = (cur + d + tabs.length) % tabs.length; show(next); tabs[next].focus();
+    function tampaMidnight(d) {
+      try {
+        var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+          .formatToParts(d).forEach(function (x) { p[x.type] = +x.value; });
+        var wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+        return Date.UTC(p.year, p.month - 1, p.day) - (wall - Math.floor(d.getTime() / 1000) * 1000);
+      } catch (e) { return d.getTime() - (d.getTime() % 864e5); }
+    }
+    function now() {
+      var d = new Date();
+      if (cycle) return new Date(tampaMidnight(d) + (4 / 24 + ((Date.now() - t0) / 60000) % 1) * 864e5);
+      if (pin) return new Date(tampaMidnight(d) + (+pin[0] % 24) * 36e5 + (+(pin[1] || 0) % 60) * 6e4);
+      return d;
+    }
+    function nextCross(from, up) {
+      var t = from.getTime(), step = 6e5, prev = solar(from).elev + 0.833;
+      for (var i = 1; i <= 160; i++) {
+        var t2 = t + step * i, v = solar(new Date(t2)).elev + 0.833;
+        if (up ? prev < 0 && v >= 0 : prev > 0 && v <= 0) {
+          var a = t2 - step, b = t2;
+          for (var k = 0; k < 18; k++) { var m = (a + b) / 2; if ((solar(new Date(m)).elev + 0.833 >= 0) === up) b = m; else a = m; }
+          return new Date(b);
+        }
+        prev = v;
+      }
+      return null;
+    }
+
+    // Palette by sun elevation: sky top, mid, low, horizon; far, mid, near dune; sun; glow; stars.
+    var K = [
+      [-18, "04050b", "080b18", "0e1224", "161a2e", "1d1a22", "121017", "08070b", "cfd6ee", 0, 1],
+      [-10, "070a18", "121733", "262748", "4a3a4e", "2c2129", "1a1419", "0b080b", "f0c9a0", 0.15, 0.7],
+      [-4, "120d18", "3a2030", "8a4430", "d07a42", "4f2618", "2c150c", "120906", "f8d9a8", 0.6, 0.15],
+      [0, "160c08", "4a2112", "b4561f", "f2cd8c", "7a3a19", "3d1c0e", "160b06", "f8e6bb", 1, 0],
+      [8, "2c2a44", "8a5c50", "e0904c", "f6d49a", "a2582a", "6a3418", "3a1c0c", "fbeccc", 0.85, 0],
+      [20, "4f6f96", "9fb2c0", "e2cfae", "f4e2bf", "d9b088", "c48e58", "b07a44", "fff6e2", 0.45, 0],
+      [55, "3f6f9f", "8db0cc", "d6dbd6", "f3e7cf", "e6c49a", "d9a46c", "c98c52", "fffaf0", 0.3, 0]
+    ];
+    function rgb(h) { var n = parseInt(h, 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+    function hex(c) { return "#" + c.map(function (v) { return ("0" + Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16)).slice(-2); }).join(""); }
+    var KEYS = ["top", "mid", "low", "hor", "d1", "d2", "d3", "sun"];
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    function state() {
+      var d = now(), s = solar(d), e = s.elev, i = 0;
+      while (i < K.length - 2 && e > K[i + 1][0]) i++;
+      var A = K[i], B = K[i + 1], f = clamp((e - A[0]) / (B[0] - A[0]), 0, 1);
+      f = f * f * (3 - 2 * f);
+      var c = {};
+      KEYS.forEach(function (k, j) {
+        var a = rgb(A[j + 1]), b = rgb(B[j + 1]);
+        c[k] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
       });
-    });
-    show(0);
-    if (!reduce && "IntersectionObserver" in window) {
-      new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          if (en.isIntersecting && !timer && !picked) timer = setInterval(function () { show((cur + 1) % tabs.length); }, 3200);
-          else if (!en.isIntersecting) stop();
-        });
-      }, { threshold: 0.4 }).observe(host);
+      var mobile = window.matchMedia && matchMedia("(max-width: 760px)").matches, hz = mobile ? 0.42 : 0.58;
+      // The sun arcs across the right of the scene (morning at the edge, evening toward the middle),
+      // so it never sits behind the quote.
+      var p = clamp((s.az - 60) / 240, 0, 1);
+      return {
+        date: d, elev: e, az: s.az, hz: hz, mobile: mobile, c: c,
+        x: mobile ? 0.84 - p * 0.2 : 0.93 - p * 0.24,
+        y: hz - clamp(e, -12, 80) / 80 * (hz - 0.1),
+        scale: 1 + 0.25 * clamp(1 - e / 12, 0, 1),
+        glow: A[9] + (B[9] - A[9]) * f, stars: A[10] + (B[10] - A[10]) * f,
+        ink: e >= 14 ? "dark" : "light",
+        vis: clamp((e + 3.5) / 2.7, 0, 1),
+        up: e > -0.833
+      };
     }
-  });
+
+    var subs = [], cur = null;
+    function apply() {
+      cur = state();
+      var hs = host.style;
+      KEYS.forEach(function (k) { hs.setProperty("--sky-" + k, hex(cur.c[k])); });
+      hs.setProperty("--hz", (cur.hz * 100).toFixed(2) + "%");
+      hs.setProperty("--sun-x", (cur.x * 100).toFixed(2) + "%");
+      hs.setProperty("--sun-y", (cur.y * 100).toFixed(2) + "%");
+      hs.setProperty("--sun-scale", cur.scale.toFixed(3));
+      hs.setProperty("--glow", cur.glow.toFixed(3));
+      hs.setProperty("--stars", cur.stars.toFixed(3));
+      hs.setProperty("--sun-vis", cur.vis.toFixed(3));
+      host.classList.toggle("ink-dark", cur.ink === "dark");
+      subs.forEach(function (fn) { fn(cur); });
+    }
+    apply();
+    setInterval(apply, cycle ? 120 : 20000);
+    window.addEventListener("resize", function () { if (cur && cur.mobile !== (window.matchMedia && matchMedia("(max-width: 760px)").matches)) apply(); });
+
+    // Clock tile: the next sunrise or sunset, counted down.
+    var line = document.querySelector("[data-sunline]");
+    if (line) {
+      var tick = function () {
+        var st = cur || state(), next = nextCross(st.date, !st.up);
+        if (!next) { line.textContent = ""; return; }
+        var mins = Math.max(0, Math.round((next - st.date) / 6e4)), h = Math.floor(mins / 60), m = mins % 60;
+        line.textContent = (st.up ? "Sunset in " : "Sunrise in ") + (h ? h + "h " + ("0" + m).slice(-2) + "m" : m + "m");
+      };
+      tick();
+      setInterval(tick, cycle ? 500 : 30000);
+    }
+    return { host: host, get: function () { return cur; }, on: function (fn) { subs.push(fn); }, rgb: rgb };
+  })();
+  window.FLSky = Sky;
+
+  // The live WebGPU desert loads only where WebGPU exists, and only once the page is actually shown.
+  if (Sky && navigator.gpu && window.isSecureContext) {
+    var loadDesert = function () {
+      var s = document.createElement("script");
+      s.src = "desert.js" + (V ? "?v=" + V : "");
+      s.async = true;
+      document.head.appendChild(s);
+    };
+    if (document.prerendering) document.addEventListener("prerenderingchange", loadDesert, { once: true });
+    else loadDesert();
+  }
+
+  // ---- This page, measured in your browser
+  (function () {
+    var els = {};
+    document.querySelectorAll("[data-perf]").forEach(function (el) { els[el.getAttribute("data-perf")] = el; });
+    if (!els.load || !window.performance || !performance.getEntriesByType) return;
+    var lcp = 0;
+    try {
+      new PerformanceObserver(function (list) { var e = list.getEntries(); if (e.length) lcp = e[e.length - 1].startTime; })
+        .observe({ type: "largest-contentful-paint", buffered: true });
+    } catch (e) {}
+    function ms(v) { return v < 1000 ? Math.round(v) + " ms" : (v / 1000).toFixed(2) + " s"; }
+    function kb(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+    function report() {
+      var n = performance.getEntriesByType("navigation")[0];
+      if (!n) return;
+      if (n.activationStart > 0) {
+        els.load.textContent = "Instant";
+        els.load.title = "Prerendered before you clicked";
+      } else {
+        var t = lcp || n.loadEventEnd || n.domContentLoadedEventEnd;
+        if (t > 0) els.load.textContent = ms(t);
+        els.load.title = lcp ? "Largest contentful paint, measured in your browser" : "Load time, measured in your browser";
+      }
+      var total = 0;
+      [n].concat(performance.getEntriesByType("resource")).forEach(function (r) { total += r.encodedBodySize || r.transferSize || 0; });
+      if (total) { els.weight.textContent = kb(total); els.weight.title = "Size of everything this page uses, measured in your browser"; }
+    }
+    if (document.readyState === "complete") setTimeout(report, 0);
+    else window.addEventListener("load", function () { setTimeout(report, 0); });
+    setTimeout(report, 5000);
+    window.addEventListener("fl:engine", function (e) { if (els.engine) els.engine.textContent = e.detail; setTimeout(report, 50); });
+  })();
 
   // ---- Live App Store details (Apple's public lookup service)
   var appEls = document.querySelectorAll("[data-app-store]");

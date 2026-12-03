@@ -17,7 +17,7 @@ FONTS = "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1
 
 def _inputs_hash():
     h = hashlib.sha1()
-    for name in ["build.py", "site.css", "site.js"]:
+    for name in ["build.py", "site.css", "site.js", "desert.js"]:
         h.update((ROOT / name).read_bytes())
     return h.hexdigest()[:7]
 
@@ -59,7 +59,8 @@ def head(title, description, path, extra=""):
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="{FONTS}">
   <link rel="stylesheet" href="site.css?v={HASH}">
-  <script src="site.js?v={HASH}" defer></script>{extra}
+  <script src="site.js?v={HASH}" defer></script>
+  <script type="speculationrules">{{"prerender":[{{"where":{{"and":[{{"href_matches":"/*"}},{{"not":{{"href_matches":"/gridless/*"}}}}]}},"eagerness":"moderate"}}]}}</script>{extra}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -105,12 +106,15 @@ def shot(name, alt, lazy=True):
 HOME = f"""
     <section class="bento wrap" id="work" aria-label="Fintlock projects">
 
-      <div class="tile t-hero">
+      <div class="tile t-hero" data-sky>
         <div class="sky" aria-hidden="true">
+          <div class="stars"></div>
           <div class="orb"></div>
           <svg class="dunes" viewBox="0 0 800 200" preserveAspectRatio="none"><path class="d1" d="M0 120 C120 80 220 90 330 118 S560 70 800 105 V200 H0Z"/><path class="d2" d="M0 150 C150 118 260 160 400 140 S650 108 800 150 V200 H0Z"/><path class="d3" d="M0 178 C200 158 380 192 560 170 S720 174 800 182 V200 H0Z"/></svg>
           <div class="motes"></div>
+          <canvas class="gpu" width="1" height="1"></canvas>
         </div>
+        <p class="lbl engine" data-engine hidden>Rendered live &middot; WebGPU</p>
         <p class="lbl">Software studio <span>&middot;</span> Tampa, Florida</p>
         <blockquote class="epigraph">
           <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>
@@ -122,12 +126,15 @@ HOME = f"""
         <p class="lbl muted">Local time &middot; Tampa</p>
         <div>
           <p class="clock" data-clock>--:--:--</p>
-          <p class="lbl spice">Eastern time</p>
+          <p class="lbl spice"><span>Eastern time</span><span class="sunline" data-sunline></span></p>
         </div>
         <dl class="readout">
           <div><dt class="lbl">Projects</dt><dd>03</dd></div>
           <div><dt class="lbl">Live</dt><dd>01</dd></div>
           <div><dt class="lbl">Build</dt><dd>{HASH}</dd></div>
+          <div><dt class="lbl">Load</dt><dd data-perf="load">&middot;&middot;&middot;</dd></div>
+          <div><dt class="lbl">Weight</dt><dd data-perf="weight">&middot;&middot;&middot;</dd></div>
+          <div><dt class="lbl">Render</dt><dd data-perf="engine">CSS</dd></div>
         </dl>
       </div>
 
@@ -194,7 +201,7 @@ HOME = f"""
 CONTACT = f"""
     <section class="hero wrap">
       <p class="eyebrow">Contact</p>
-      <h1>Say hello.</h1>
+      <h1 class="vt-hello">Say hello.</h1>
       <p class="sub">Have an idea or a question about something we have made? We are always glad to hear it. Use the form or write to <a href="mailto:{EMAIL}">{EMAIL}</a>.</p>
     </section>
 

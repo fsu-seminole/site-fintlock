@@ -7,7 +7,7 @@
   <meta name="description" content="Fintlock is an independent software studio in Tampa, Florida. Plants in Pocket, Fintley, Gridless, and more in the workshop.">
   <link rel="canonical" href="https://fintlock.com/">
   <meta name="theme-color" content="#0d0907">
-  <meta name="fintlock-version" content="2026.12.03-c75d6dc">
+  <meta name="fintlock-version" content="2026.12.03-14cde94">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fintlock">
   <meta property="og:url" content="https://fintlock.com/">
@@ -20,8 +20,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Michroma&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="site.css?v=c75d6dc">
-  <script src="site.js?v=c75d6dc" defer></script>
+  <link rel="stylesheet" href="site.css?v=14cde94">
+  <script src="site.js?v=14cde94" defer></script>
+  <script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/gridless/*"}}]},"eagerness":"moderate"}]}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://fintlock.com/#org", "name": "Fintlock", "legalName": "Fintlock LLC", "url": "https://fintlock.com/", "logo": "https://fintlock.com/assets/brand/fintlock-mark.svg", "email": "contact@fintlock.com", "description": "Independent software studio in Tampa, Florida.", "address": {"@type": "PostalAddress", "addressLocality": "Tampa", "addressRegion": "FL", "addressCountry": "US"}}, {"@type": "WebSite", "url": "https://fintlock.com/", "name": "Fintlock", "publisher": {"@id": "https://fintlock.com/#org"}}, {"@type": "MobileApplication", "name": "Plants in Pocket", "url": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "downloadUrl": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "applicationCategory": "LifestyleApplication", "operatingSystem": "iOS 17 or later", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Identify a plant, check its health, and follow a care plan with reminders.", "author": {"@id": "https://fintlock.com/#org"}, "sameAs": ["https://www.tiktok.com/@plantsinpocket"]}, {"@type": "SoftwareApplication", "name": "Fintley", "url": "https://fintley.app", "applicationCategory": "FinanceApplication", "operatingSystem": "iOS", "description": "Real estate appraisal for iPhone.", "author": {"@id": "https://fintlock.com/#org"}}]}</script>
 </head>
 <body>
@@ -42,12 +43,15 @@
 
     <section class="bento wrap" id="work" aria-label="Fintlock projects">
 
-      <div class="tile t-hero">
+      <div class="tile t-hero" data-sky>
         <div class="sky" aria-hidden="true">
+          <div class="stars"></div>
           <div class="orb"></div>
           <svg class="dunes" viewBox="0 0 800 200" preserveAspectRatio="none"><path class="d1" d="M0 120 C120 80 220 90 330 118 S560 70 800 105 V200 H0Z"/><path class="d2" d="M0 150 C150 118 260 160 400 140 S650 108 800 150 V200 H0Z"/><path class="d3" d="M0 178 C200 158 380 192 560 170 S720 174 800 182 V200 H0Z"/></svg>
           <div class="motes"></div>
+          <canvas class="gpu" width="1" height="1"></canvas>
         </div>
+        <p class="lbl engine" data-engine hidden>Rendered live &middot; WebGPU</p>
         <p class="lbl">Software studio <span>&middot;</span> Tampa, Florida</p>
         <blockquote class="epigraph">
           <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>
@@ -59,12 +63,15 @@
         <p class="lbl muted">Local time &middot; Tampa</p>
         <div>
           <p class="clock" data-clock>--:--:--</p>
-          <p class="lbl spice">Eastern time</p>
+          <p class="lbl spice"><span>Eastern time</span><span class="sunline" data-sunline></span></p>
         </div>
         <dl class="readout">
           <div><dt class="lbl">Projects</dt><dd>03</dd></div>
           <div><dt class="lbl">Live</dt><dd>01</dd></div>
-          <div><dt class="lbl">Build</dt><dd>c75d6dc</dd></div>
+          <div><dt class="lbl">Build</dt><dd>14cde94</dd></div>
+          <div><dt class="lbl">Load</dt><dd data-perf="load">&middot;&middot;&middot;</dd></div>
+          <div><dt class="lbl">Weight</dt><dd data-perf="weight">&middot;&middot;&middot;</dd></div>
+          <div><dt class="lbl">Render</dt><dd data-perf="engine">CSS</dd></div>
         </dl>
       </div>
 
@@ -128,7 +135,7 @@
   </main>
   <footer class="foot wrap">
     <span>&copy; <span data-year>2026</span> Fintlock LLC &middot; Tampa, Florida</span>
-    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Published December 3, 2026">v2026.12.03-c75d6dc</span></nav>
+    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Published December 3, 2026">v2026.12.03-14cde94</span></nav>
   </footer>
 </body>
 </html>
