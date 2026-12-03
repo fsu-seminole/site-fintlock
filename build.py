@@ -67,7 +67,7 @@ def head(title, description, path, extra=""):
   <header class="top wrap">
     <div class="top-bar">
     <a class="brand" href="index.html" aria-label="Fintlock home">
-      <span class="wordmark">Fintlock</span>
+      <span class="wordmark" aria-hidden="true">Fintl<svg class="wm-lock" viewBox="0 0 134 186" aria-hidden="true"><g transform="translate(-399.3,174.5)"><path d="M 440.3 -85 L 440.3 -130 A 26 26 0 0 1 492.3 -130 L 492.3 -85" fill="none" stroke="currentColor" stroke-width="21"/><path d="M 407.3 -55.8 a 59 59 0 1 0 118 0 a 59 59 0 1 0 -118 0 Z M 440.3 -55.8 a 26 26 0 1 0 52 0 a 26 26 0 1 0 -52 0 Z" fill="currentColor" fill-rule="evenodd"/></g></svg>ck</span>
     </a>
     <nav aria-label="Main">
       <a href="index.html#work"{' aria-current="page"' if path == "index.html" else ""}>Work</a>
