@@ -37,6 +37,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--page) 82%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .top-bar{display:flex;align-items:center;justify-content:space-between;padding:22px 2px 14px;border-bottom:1px solid var(--line)}
 .wordmark{font-family:var(--wide);font-size:17px;letter-spacing:.34em;text-transform:uppercase}
+.wm-lock{display:inline-block;height:1.24em;width:.9em;margin:0 .34em 0 .02em;vertical-align:-.08em;color:var(--spice);overflow:visible;transition:transform .5s var(--ease)}
+.brand:hover .wm-lock{transform:translateY(-.06em)}
 .top nav{display:flex;align-items:center;gap:clamp(16px,3vw,30px);font-family:var(--wide);font-size:10px;letter-spacing:.28em;text-transform:uppercase}
 .top nav a{color:var(--muted);transition:color .2s}
 .top nav a:hover,.top nav a[aria-current]{color:var(--ink)}
