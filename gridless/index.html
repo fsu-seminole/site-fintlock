@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<script>if (!location.hash || location.hash === '#') location.replace('#drive-atlas');</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridless</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<style>
+  :root { --panel: rgba(18,20,24,0.88); --line: #2A2D35; --ink: #F2F3F5; --muted: #A3A8B3; --acc: #FF5A1F; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0a0b0d; color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui { transition: opacity .2s; }
+  body.clean .ui { opacity: 0; pointer-events: none; }
+  .title { position: fixed; top: 22px; left: 26px; pointer-events: none; }
+  .title p { margin: 0 0 4px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--acc); font-weight: 600; }
+  .title h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px; }
+  .title span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+  .panel { position: fixed; top: 16px; right: 16px; width: 260px; max-height: calc(100% - 32px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; backdrop-filter: blur(8px); }
+  .panel h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--acc); }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  select, input[type=color] { width: 100%; min-height: 38px; background: #0d0e11; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 14px; }
+  input[type=color] { padding: 4px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  button { min-height: 38px; background: #181a20; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+  button[aria-pressed=true] { border-color: var(--acc); background: #2a1a13; }
+  .stats { position: fixed; left: 16px; bottom: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+  .stats span { color: var(--muted); }
+  #err { position: fixed; left: 16px; right: 16px; top: 16px; display: none; background: #2a0d0d; border: 1px solid #a33; color: #ffd6d6; padding: 12px 14px; border-radius: 10px; font: 13px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; z-index: 9; max-height: 60%; overflow: auto; }
+  /* L6: a styled screen in the first paint, before any script (drive mode; the load log drives the bar) */
+  #splash { position: fixed; inset: 0; z-index: 40; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(120% 90% at 50% 110%, #3a1a0e 0%, #14100e 45%, #0a0b0d 100%); transition: opacity .35s; }
+  body.splash #splash { display: flex; }
+  #splash .k { font: 600 12px/1 Inter, system-ui, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: var(--acc); }
+  #splash .t { font: 700 44px/1 'Space Grotesk', Inter, system-ui, sans-serif; letter-spacing: -.5px; color: var(--ink); }
+  #splash .bar { width: min(340px, 70vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 10px; }
+  #splash .bar i { display: block; height: 100%; width: 4%; background: linear-gradient(90deg, #FF8A4C, #FF5A1F); transition: width .25s; }
+  #splash .s { font: 13px/1.4 Inter, system-ui, sans-serif; color: var(--muted); min-height: 18px; }
+  #splash.out { opacity: 0; pointer-events: none; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 14px; }
+</style>
+<script>
+  // L1: the import map, preloads and the world download are set up here, before any module loads, so the big
+  // files start at time zero instead of after drive.js, its imports and renderer.init(). Three.js comes from the
+  // minified builds (about 1.2 MB instead of 3.7 MB of source to parse); three.webgpu.min.js imports
+  // './three.core.js', so that URL is mapped to the minified core too (one copy of three either way).
+  // '#...-nopre' restores the old order and the unminified builds, for comparison.
+  (function () {
+    var H = location.hash, NOPRE = H.indexOf('-nopre') >= 0, V = 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/';
+    var min = NOPRE ? '' : '.min', imports = {
+      'three': V + 'three.webgpu' + min + '.js', 'three/webgpu': V + 'three.webgpu' + min + '.js', 'three/tsl': V + 'three.tsl' + min + '.js',
+      'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/' };
+    if (!NOPRE) imports[V + 'three.core.js'] = V + 'three.core.min.js';
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify({ imports: imports }); document.currentScript.after(im);
+    window.__nopre = NOPRE;
+    var toks = H.replace('#', '').split('-'), drive = toks.indexOf('drive') >= 0, atlas = drive && toks.indexOf('atlas') >= 0;
+    if (!drive || NOPRE) return;
+    var wantBake = atlas && toks.indexOf('nobake') < 0;
+    // L3: the generation worker downloads and decodes the world file and builds the ground layers off the main
+    // thread ('-nogenw' does that work on the main thread again). Without a worker, the download still starts now.
+    try {
+      if (!atlas || toks.indexOf('nogenw') >= 0) throw 0;
+      var w = new Worker('./js/genworker.js', { type: 'module' }), res = {};
+      window.__gen = { bake: new Promise(function (r) { res.bake = r; }), layers: new Promise(function (r) { res.layers = r; }), t0: performance.now() };
+      w.onmessage = function (e) { var d = e.data; if (d && res[d.type]) { res[d.type](d.error ? null : d); delete res[d.type]; } };
+      w.onerror = function () { for (var k in res) res[k](null); res = {}; window.__gen.failed = true; };
+      w.postMessage({ bake: wantBake ? './data/atlas-world.png' : null, layers: true });
+      if (!wantBake) window.__gen.bake = Promise.resolve(null);
+    } catch (e) { window.__gen = null; if (wantBake) window.__bake = fetch('./data/atlas-world.png', { cache: 'force-cache' }).catch(function () { return null; }); }
+    // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
+    if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
+    var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js']);
+    if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
+    for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
+  })();
+</script>
+<script>
+  window.__errs = [];
+  function showErr(msg) { const e = document.getElementById('err'); if (!e) return; window.__errs.push(msg); e.style.display = 'block'; e.textContent = window.__errs.slice(-6).join('\n\n'); }
+  window.addEventListener('error', (ev) => showErr('Error: ' + (ev.message || ev) + (ev.filename ? '\n  at ' + ev.filename.split('/').pop() + ':' + ev.lineno : '')));
+  window.addEventListener('unhandledrejection', (ev) => showErr('Rejection: ' + (ev.reason && (ev.reason.stack || ev.reason.message) || ev.reason)));
+  const _ce = console.error; console.error = function (...a) { try { showErr('console.error: ' + a.map(x => (x && x.stack) || String(x)).join(' ').slice(0, 600)); } catch (e) {} _ce.apply(console, a); };
+</script>
+</head>
+<body>
+<script>if (location.hash.replace('#', '').split('-').indexOf('drive') >= 0) document.body.className = 'splash';</script>
+<div id="splash" aria-live="polite"><div class="k">Open-world driving</div><div class="t">Gridless</div><div class="bar"><i id="splashBar"></i></div><div class="s" id="splashMsg">Starting…</div></div>
+<canvas id="c" aria-label="3D car showroom"></canvas>
+<div id="loading">Building the car…</div>
+<div id="err" role="alert"></div>
+<div class="title ui"><p>Gridless · Car Lab v0.2</p><h1 id="carName">—</h1><span id="carSub"></span></div>
+<aside class="panel ui" aria-label="Car Lab controls">
+  <h2>Car</h2>
+  <label>Model<select id="selCar"></select></label>
+  <h2>Paint</h2>
+  <label>Finish<select id="selPaint"></select></label>
+  <label>Colour<input type="color" id="inColor"></label>
+  <div class="row"><button id="btnWing" aria-pressed="true">Rear wing</button></div>
+  <h2>View</h2>
+  <label>Scene<select id="selScene"><option value="studio">Studio</option><option value="road">Road, golden hour</option></select></label>
+  <label>Camera<select id="selCam">
+    <option value="front34">Front three-quarter</option><option value="rear34">Rear three-quarter</option><option value="side">Side</option><option value="front">Front</option><option value="rear">Rear</option><option value="low">Low hero</option><option value="top">Top</option><option value="wheel">Wheel detail</option>
+  </select></label>
+  <div class="row"><button id="btnSpin" aria-pressed="false">Turntable</button><button id="btnLights" aria-pressed="false">Lights</button></div>
+  <div class="row"><button id="btnPost" aria-pressed="true">Post FX</button><button id="btnClean" aria-pressed="false">Hide UI</button></div>
+</aside>
+<div class="stats ui"><div><span>Backend</span> <b id="stBackend">—</b></div><div><span>FPS</span> <b id="stFps">—</b> <span>· tris</span> <b id="stTris">—</b></div><div><span>Build</span> <b id="stBuild">—</b></div><div><span>Frame</span> <b id="stGpu">—</b></div></div>
+<script type="module">
+  // drive mode has its own entry point; everything else is the car lab
+  const drive = location.hash.replace("#", "").split("-").includes("drive");
+  // L5: the bundled, minified game (one file); '-src' (or '-nopre', '-chkbake') loads the source modules instead
+  const src = window.__nopre || /-src(-|$)|-chkbake/.test(location.hash);
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js") : (src ? "./js/main.js" : "./js/lab.min.js")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message)));
+</script>
+</body>
+</html>
