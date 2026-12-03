@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).parent
 SITE = "https://fintlock.com"
 EMAIL = "contact@fintlock.com"
 PLANTS_APP_STORE = "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495"
-FONTS = "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
+FONTS = "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Michroma&family=Inter:wght@400;500;600&display=swap"
 
 
 def _inputs_hash():
@@ -44,7 +44,7 @@ def head(title, description, path, extra=""):
   <title>{title}</title>
   <meta name="description" content="{description}">
   <link rel="canonical" href="{url}">
-  <meta name="theme-color" content="#05070d">
+  <meta name="theme-color" content="#0d0907">
   <meta name="fintlock-version" content="{VERSION}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fintlock">
@@ -62,13 +62,11 @@ def head(title, description, path, extra=""):
   <script src="site.js?v={HASH}" defer></script>{extra}
 </head>
 <body>
-  <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top wrap">
     <div class="top-bar">
     <a class="brand" href="index.html" aria-label="Fintlock home">
-      <img class="wm-light" src="assets/brand/fintlock-wordmark-on-light.svg" alt="Fintlock" width="110" height="28">
-      <img class="wm-dark" src="assets/brand/fintlock-wordmark-on-dark.svg" alt="Fintlock" width="110" height="28">
+      <span class="wordmark">Fintlock</span>
     </a>
     <nav aria-label="Main">
       <a href="index.html#work"{' aria-current="page"' if path == "index.html" else ""}>Work</a>
@@ -107,59 +105,65 @@ def shot(name, alt, lazy=True):
 HOME = f"""
     <section class="bento wrap" id="work" aria-label="Fintlock projects">
 
-      <div class="tile t-hero" data-spot>
-        <p class="mono kicker"><span class="blink"></span>Fintlock <b>/</b> Software studio <b>/</b> Tampa, FL</p>
+      <div class="tile t-hero">
+        <div class="sky" aria-hidden="true">
+          <div class="orb"></div>
+          <svg class="dunes" viewBox="0 0 800 200" preserveAspectRatio="none"><path class="d1" d="M0 120 C120 80 220 90 330 118 S560 70 800 105 V200 H0Z"/><path class="d2" d="M0 150 C150 118 260 160 400 140 S650 108 800 150 V200 H0Z"/><path class="d3" d="M0 178 C200 158 380 192 560 170 S720 174 800 182 V200 H0Z"/></svg>
+          <div class="motes"></div>
+        </div>
+        <p class="lbl">Software studio <span>&middot;</span> Tampa, Florida</p>
         <blockquote class="epigraph">
-          <h1><span class="shine">&ldquo;Beginnings are such delicate times.&rdquo;</span></h1>
-          <cite>Frank Herbert, <i>Dune</i></cite>
+          <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>
+          <cite class="lbl">Frank Herbert, Dune</cite>
         </blockquote>
       </div>
 
       <div class="tile t-clock" data-spot>
-        <p class="mono label">Local time <b>/</b> Tampa</p>
-        <p class="clock mono" data-clock>--:--:--</p>
-        <dl class="readout mono">
-          <div><dt>Projects</dt><dd>03</dd></div>
-          <div><dt>Live</dt><dd>01</dd></div>
-          <div><dt>Build</dt><dd>{HASH}</dd></div>
+        <p class="lbl muted">Local time &middot; Tampa</p>
+        <div>
+          <p class="clock" data-clock>--:--:--</p>
+          <p class="lbl spice">Eastern time</p>
+        </div>
+        <dl class="readout">
+          <div><dt class="lbl">Projects</dt><dd>03</dd></div>
+          <div><dt class="lbl">Live</dt><dd>01</dd></div>
+          <div><dt class="lbl">Build</dt><dd>{HASH}</dd></div>
         </dl>
       </div>
 
       <article class="tile t-proj t-plants" data-spot>
         <a class="cover" href="{PLANTS_APP_STORE}" rel="noopener" aria-label="Plants in Pocket on the App Store"></a>
         <div class="art">
-          <div class="halo"></div>
           <img src="assets/work/plants-mark.webp" alt="" width="640" height="640" decoding="async">
         </div>
         <div class="info">
-          <p class="mono label">01 <b>/</b> iPhone app</p>
+          <p class="lbl muted">I &middot; iPhone app</p>
           <h2>Plants in Pocket</h2>
           <p>Point your phone at a plant. Learn what it is, how it is doing, and what it needs this week.</p>
-          <div class="live mono" data-app-store="6790838495" hidden></div>
-          <div class="row"><span class="tag on">Live</span><span class="go">App Store {EXT}</span></div>
+          <div class="live lbl" data-app-store="6790838495" hidden></div>
+          <div class="row"><span class="lbl spice tag-live">Live</span><span class="lbl go">App Store {EXT}</span></div>
         </div>
       </article>
 
       <article class="tile t-proj t-gridless" data-spot>
         <div class="art">
-          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 860px) 100vw, 540px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async">
-          <div class="scan"></div>
+          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 860px) 100vw, 620px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async">
         </div>
         <div class="info">
-          <p class="mono label">02 <b>/</b> Browser game</p>
+          <p class="lbl">II &middot; Browser game</p>
           <h2>Gridless</h2>
           <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
-          <div class="row"><span class="tag">In development</span><span class="chips mono"><span>WebGPU</span><span>Open world</span></span></div>
+          <div class="row"><span class="lbl tag-dev">In development</span><span class="lbl">WebGPU &middot; Open world</span></div>
         </div>
       </article>
 
       <article class="tile t-proj t-fintley" data-spot>
         <a class="cover" href="https://fintley.app" rel="noopener" aria-label="Fintley"></a>
         <div class="info">
-          <p class="mono label">03 <b>/</b> iPhone app</p>
+          <p class="lbl muted">III &middot; iPhone app</p>
           <h2>Fintley</h2>
           <p>Type an address. Get a value, rent, cash flow, and a read on the deal, all on your iPhone.</p>
-          <div class="row"><span class="tag">In development</span><span class="go">fintley.app {EXT}</span></div>
+          <div class="row"><span class="lbl muted tag-dev">In development</span><span class="lbl go">fintley.app {EXT}</span></div>
         </div>
         <div class="art">
           <div class="phones">
@@ -171,15 +175,15 @@ HOME = f"""
       </article>
 
       <div class="tile t-next" data-spot>
-        <p class="mono label">04 <b>/</b> Classified</p>
-        <p class="next-title">In the workshop.<span class="caret" aria-hidden="true"></span></p>
+        <p class="lbl muted">IV &middot; Beneath the sand</p>
+        <p class="next-title">In the workshop.</p>
         <div class="meter" aria-hidden="true"><i></i></div>
       </div>
 
       <a class="tile t-contact" href="contact.html" data-spot>
-        <p class="mono label">Open channel</p>
+        <p class="lbl muted">Open channel</p>
         <p class="hello">Say hello {ARROW}</p>
-        <p class="mono mail">{EMAIL}</p>
+        <p class="lbl muted mail">{EMAIL}</p>
       </a>
 
     </section>

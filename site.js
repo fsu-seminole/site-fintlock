@@ -16,7 +16,7 @@
       var navy = doc.classList.toggle("skin-navy");
       store("fl-skin", navy ? "navy" : "light");
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", navy ? "#05070d" : "#eef1f6");
+      if (meta) meta.setAttribute("content", navy ? "#0d0907" : "#efe5d4");
       label();
     });
   });
@@ -40,7 +40,7 @@
       zone = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).formatToParts(new Date())
         .filter(function (p) { return p.type === "timeZoneName"; })[0].value;
     } catch (e) { return; }
-    function tick() { el.innerHTML = fmt.format(new Date()) + "<small>" + zone + "</small>"; }
+    function tick() { el.textContent = fmt.format(new Date()); }
     tick();
     setInterval(tick, 1000);
   });

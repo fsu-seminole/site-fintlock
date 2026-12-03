@@ -17,12 +17,12 @@ python3 build.py
 | `site.css` | The whole design (light and navy) |
 | `site.js` | Theme switch, TV SmartHub theme tabs, live App Store details, contact form, 404 lock game, console note |
 
-The site is a project showcase, not a services pitch. The homepage is a dark bento grid of tiles: the Dune epigraph, a live Tampa clock with a small readout, Plants in Pocket and Gridless side by side, Fintley, "In the workshop," and a contact strip. Retired pages (`work.html`, `services.html`, the four service landing pages, and `custom-tv-home-screen.html`) are small redirect stubs so old links still land.
+The site is a project showcase, not a services pitch, in a "Deep Desert" look inspired by (not copied from) the recent Dune films: a dusk sky over dunes, dark sandstone tiles, spice-orange accents, Cormorant Garamond italic for display lines, Michroma for labels and Inter for text. The homepage is a grid of tiles: the epigraph, a live Tampa clock, Plants in Pocket and Gridless side by side, Fintley, "In the workshop," and a contact strip.
 
 ## Features
 
-- **Dark by default**, with a light mode switch in the top bar. Remembered per visitor; applied before first paint.
-- **Tile spotlight:** on devices with a pointer, a soft glow and a yellow edge follow the cursor across each tile.
+- **Dark by default**, with a light "desert daylight" mode from the switch in the top bar. Remembered per visitor; applied before first paint.
+- **Tile spotlight:** on devices with a pointer, a soft spice glow and a sand-colored edge follow the cursor across each tile.
 - **Live Tampa clock** (America/New_York) with the build hash.
 - **TV SmartHub theme tabs** that cycle through the holiday themes until a visitor picks one.
 - **Live App Store details** for Plants in Pocket (rating, version, last update, price) from Apple's public lookup API, cached for 6 hours.
