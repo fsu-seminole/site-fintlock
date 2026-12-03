@@ -10,15 +10,39 @@
 
   // ---- Light / navy switch (the class is set before paint by an inline script in <head>)
   document.querySelectorAll(".skin-btn").forEach(function (btn) {
-    function label() { btn.setAttribute("aria-label", doc.classList.contains("skin-navy") ? "Switch to light colors" : "Switch to navy colors"); }
+    function label() { btn.setAttribute("aria-label", doc.classList.contains("skin-navy") ? "Switch to light mode" : "Switch to dark mode"); }
     label();
     btn.addEventListener("click", function () {
       var navy = doc.classList.toggle("skin-navy");
       store("fl-skin", navy ? "navy" : "light");
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", navy ? "#070d1b" : "#f4f5f8");
+      if (meta) meta.setAttribute("content", navy ? "#05070d" : "#eef1f6");
       label();
     });
+  });
+
+  // ---- Tile spotlight: the glow and border follow the pointer
+  if (window.matchMedia && matchMedia("(hover: hover)").matches) {
+    document.querySelectorAll("[data-spot]").forEach(function (tile) {
+      tile.addEventListener("pointermove", function (e) {
+        var r = tile.getBoundingClientRect();
+        tile.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        tile.style.setProperty("--my", (e.clientY - r.top) + "px");
+      });
+    });
+  }
+
+  // ---- Live Tampa clock
+  document.querySelectorAll("[data-clock]").forEach(function (el) {
+    var fmt, zone;
+    try {
+      fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+      zone = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).formatToParts(new Date())
+        .filter(function (p) { return p.type === "timeZoneName"; })[0].value;
+    } catch (e) { return; }
+    function tick() { el.innerHTML = fmt.format(new Date()) + "<small>" + zone + "</small>"; }
+    tick();
+    setInterval(tick, 1000);
   });
 
   // ---- TV SmartHub teaser: cycle the themes until someone picks one

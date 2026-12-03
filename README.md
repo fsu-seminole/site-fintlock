@@ -17,11 +17,13 @@ python3 build.py
 | `site.css` | The whole design (light and navy) |
 | `site.js` | Theme switch, TV SmartHub theme tabs, live App Store details, contact form, 404 lock game, console note |
 
-The site is a project showcase, not a services pitch. The homepage teases each project with one image, one line, a status, and a link out. Retired pages (`work.html`, `services.html`, the four service landing pages, and `custom-tv-home-screen.html`) are small redirect stubs so old links still land.
+The site is a project showcase, not a services pitch. The homepage is a dark bento grid of tiles: the Dune epigraph, a live Tampa clock with a small readout, Plants in Pocket and Gridless side by side, Fintley, "In the workshop," and a contact strip. Retired pages (`work.html`, `services.html`, the four service landing pages, and `custom-tv-home-screen.html`) are small redirect stubs so old links still land.
 
 ## Features
 
-- **Light / navy switch** in the top bar. Remembered per visitor; applied before first paint.
+- **Dark by default**, with a light mode switch in the top bar. Remembered per visitor; applied before first paint.
+- **Tile spotlight:** on devices with a pointer, a soft glow and a yellow edge follow the cursor across each tile.
+- **Live Tampa clock** (America/New_York) with the build hash.
 - **TV SmartHub theme tabs** that cycle through the holiday themes until a visitor picks one.
 - **Live App Store details** for Plants in Pocket (rating, version, last update, price) from Apple's public lookup API, cached for 6 hours.
 - **Contact form** (name, email, message) posts to FormSubmit and lands in contact@fintlock.com. If sending fails, the visitor gets a prepared email instead.

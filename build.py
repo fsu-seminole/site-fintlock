@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).parent
 SITE = "https://fintlock.com"
 EMAIL = "contact@fintlock.com"
 PLANTS_APP_STORE = "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495"
-FONTS = "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
+FONTS = "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
 
 
 def _inputs_hash():
@@ -37,14 +37,14 @@ MOON = '<svg class="moon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><pa
 def head(title, description, path, extra=""):
     url = SITE + "/" + (path if path != "index.html" else "")
     return f"""<!doctype html>
-<html lang="en">
+<html lang="en" class="skin-navy">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{title}</title>
   <meta name="description" content="{description}">
   <link rel="canonical" href="{url}">
-  <meta name="theme-color" content="#f4f5f8">
+  <meta name="theme-color" content="#05070d">
   <meta name="fintlock-version" content="{VERSION}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fintlock">
@@ -54,7 +54,7 @@ def head(title, description, path, extra=""):
   <meta property="og:image" content="{SITE}/assets/brand/fintlock-social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="assets/brand/fintlock-favicon.svg">
-  <script>try{{if(localStorage.getItem("fl-skin")==="navy")document.documentElement.classList.add("skin-navy")}}catch(e){{}}</script>
+  <script>try{{if(localStorage.getItem("fl-skin")==="light")document.documentElement.classList.remove("skin-navy")}}catch(e){{}}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="{FONTS}">
@@ -62,8 +62,10 @@ def head(title, description, path, extra=""):
   <script src="site.js?v={HASH}" defer></script>{extra}
 </head>
 <body>
+  <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top wrap">
+    <div class="top-bar">
     <a class="brand" href="index.html" aria-label="Fintlock home">
       <img class="wm-light" src="assets/brand/fintlock-wordmark-on-light.svg" alt="Fintlock" width="110" height="28">
       <img class="wm-dark" src="assets/brand/fintlock-wordmark-on-dark.svg" alt="Fintlock" width="110" height="28">
@@ -73,6 +75,7 @@ def head(title, description, path, extra=""):
       <a href="contact.html"{' aria-current="page"' if path == "contact.html" else ""}>Contact</a>
       <button class="skin-btn" type="button" aria-label="Switch color theme">{SUN}{MOON}</button>
     </nav>
+    </div>
   </header>
   <main id="main">
 """
@@ -102,75 +105,83 @@ def shot(name, alt, lazy=True):
 
 
 HOME = f"""
-    <section class="hero wrap">
-      <p class="eyebrow">Independent software studio &middot; Tampa, Florida</p>
-      <blockquote class="epigraph">
-        <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>
-        <cite>Frank Herbert, <i>Dune</i></cite>
-      </blockquote>
-    </section>
+    <section class="bento wrap" id="work" aria-label="Fintlock projects">
 
-    <section class="work wrap" id="work" aria-label="Projects">
+      <div class="tile t-hero" data-spot>
+        <p class="mono kicker"><span class="blink"></span>Fintlock <b>/</b> Software studio <b>/</b> Tampa, FL</p>
+        <blockquote class="epigraph">
+          <h1><span class="shine">&ldquo;Beginnings are such delicate times.&rdquo;</span></h1>
+          <cite>Frank Herbert, <i>Dune</i></cite>
+        </blockquote>
+      </div>
 
-      <article class="proj">
-        <a class="proj-media m-plants" href="{PLANTS_APP_STORE}" rel="noopener" aria-label="Plants in Pocket on the App Store">
+      <div class="tile t-clock" data-spot>
+        <p class="mono label">Local time <b>/</b> Tampa</p>
+        <p class="clock mono" data-clock>--:--:--</p>
+        <dl class="readout mono">
+          <div><dt>Projects</dt><dd>03</dd></div>
+          <div><dt>Live</dt><dd>01</dd></div>
+          <div><dt>Build</dt><dd>{HASH}</dd></div>
+        </dl>
+      </div>
+
+      <article class="tile t-proj t-plants" data-spot>
+        <a class="cover" href="{PLANTS_APP_STORE}" rel="noopener" aria-label="Plants in Pocket on the App Store"></a>
+        <div class="art">
+          <div class="halo"></div>
           <img src="assets/work/plants-mark.webp" alt="" width="640" height="640" decoding="async">
-        </a>
-        <div class="proj-meta">
-          <span class="num">01</span>
-          <div>
-            <h2>Plants in Pocket</h2>
-            <p>Point your phone at a plant. Learn what it is, how it is doing, and what it needs this week.</p>
-            <div class="live" data-app-store="6790838495" hidden></div>
-          </div>
-          <div class="side">
-            <span class="tag on">Live</span>
-            <a class="go" href="{PLANTS_APP_STORE}" rel="noopener">App Store {EXT}</a>
-          </div>
+        </div>
+        <div class="info">
+          <p class="mono label">01 <b>/</b> iPhone app</p>
+          <h2>Plants in Pocket</h2>
+          <p>Point your phone at a plant. Learn what it is, how it is doing, and what it needs this week.</p>
+          <div class="live mono" data-app-store="6790838495" hidden></div>
+          <div class="row"><span class="tag on">Live</span><span class="go">App Store {EXT}</span></div>
         </div>
       </article>
 
-      <article class="proj">
-        <a class="proj-media m-fintley" href="https://fintley.app" rel="noopener" aria-label="Fintley">
+      <article class="tile t-proj t-gridless" data-spot>
+        <div class="art">
+          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 860px) 100vw, 540px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async">
+          <div class="scan"></div>
+        </div>
+        <div class="info">
+          <p class="mono label">02 <b>/</b> Browser game</p>
+          <h2>Gridless</h2>
+          <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
+          <div class="row"><span class="tag">In development</span><span class="chips mono"><span>WebGPU</span><span>Open world</span></span></div>
+        </div>
+      </article>
+
+      <article class="tile t-proj t-fintley" data-spot>
+        <a class="cover" href="https://fintley.app" rel="noopener" aria-label="Fintley"></a>
+        <div class="info">
+          <p class="mono label">03 <b>/</b> iPhone app</p>
+          <h2>Fintley</h2>
+          <p>Type an address. Get a value, rent, cash flow, and a read on the deal, all on your iPhone.</p>
+          <div class="row"><span class="tag">In development</span><span class="go">fintley.app {EXT}</span></div>
+        </div>
+        <div class="art">
           <div class="phones">
             {shot("fintley-home-dark", "Fintley home screen")}
             {shot("fintley-forecast-dark", "Fintley appraisal with value, rent, and cash flow")}
             {shot("fintley-deal-lab-dark", "Fintley Deal Lab with adjustable assumptions")}
           </div>
-        </a>
-        <div class="proj-meta">
-          <span class="num">02</span>
-          <div>
-            <h2>Fintley</h2>
-            <p>Type an address. Get a value, rent, cash flow, and a read on the deal, all on your iPhone.</p>
-          </div>
-          <div class="side">
-            <span class="tag">In development</span>
-            <a class="go" href="https://fintley.app" rel="noopener">fintley.app {EXT}</a>
-          </div>
         </div>
       </article>
 
-      <article class="proj">
-        <div class="proj-media m-shot">
-          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 1128px) 100vw, 1080px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async" loading="lazy">
-        </div>
-        <div class="proj-meta">
-          <span class="num">03</span>
-          <div>
-            <h2>Gridless</h2>
-            <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
-          </div>
-          <div class="side">
-            <span class="tag">In development</span>
-          </div>
-        </div>
-      </article>
-
-      <div class="next">
-        <span class="num">04</span>
-        <p><strong>In the workshop.</strong></p>
+      <div class="tile t-next" data-spot>
+        <p class="mono label">04 <b>/</b> Classified</p>
+        <p class="next-title">In the workshop.<span class="caret" aria-hidden="true"></span></p>
+        <div class="meter" aria-hidden="true"><i></i></div>
       </div>
+
+      <a class="tile t-contact" href="contact.html" data-spot>
+        <p class="mono label">Open channel</p>
+        <p class="hello">Say hello {ARROW}</p>
+        <p class="mono mail">{EMAIL}</p>
+      </a>
+
     </section>
 """
 
