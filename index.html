@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="skin-navy">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fintlock | Independent software studio in Tampa</title>
   <meta name="description" content="Fintlock is an independent software studio in Tampa, Florida. Plants in Pocket, Fintley, Gridless, and more in the workshop.">
   <link rel="canonical" href="https://fintlock.com/">
-  <meta name="theme-color" content="#f4f5f8">
-  <meta name="fintlock-version" content="2026.12.02-6f877dd">
+  <meta name="theme-color" content="#05070d">
+  <meta name="fintlock-version" content="2026.12.02-62923f2">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fintlock">
   <meta property="og:url" content="https://fintlock.com/">
@@ -16,17 +16,19 @@
   <meta property="og:image" content="https://fintlock.com/assets/brand/fintlock-social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="assets/brand/fintlock-favicon.svg">
-  <script>try{if(localStorage.getItem("fl-skin")==="navy")document.documentElement.classList.add("skin-navy")}catch(e){}</script>
+  <script>try{if(localStorage.getItem("fl-skin")==="light")document.documentElement.classList.remove("skin-navy")}catch(e){}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
-  <link rel="stylesheet" href="site.css?v=6f877dd">
-  <script src="site.js?v=6f877dd" defer></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
+  <link rel="stylesheet" href="site.css?v=62923f2">
+  <script src="site.js?v=62923f2" defer></script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://fintlock.com/#org", "name": "Fintlock", "legalName": "Fintlock LLC", "url": "https://fintlock.com/", "logo": "https://fintlock.com/assets/brand/fintlock-mark.svg", "email": "contact@fintlock.com", "description": "Independent software studio in Tampa, Florida.", "address": {"@type": "PostalAddress", "addressLocality": "Tampa", "addressRegion": "FL", "addressCountry": "US"}}, {"@type": "WebSite", "url": "https://fintlock.com/", "name": "Fintlock", "publisher": {"@id": "https://fintlock.com/#org"}}, {"@type": "MobileApplication", "name": "Plants in Pocket", "url": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "downloadUrl": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "applicationCategory": "LifestyleApplication", "operatingSystem": "iOS 17 or later", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Identify a plant, check its health, and follow a care plan with reminders.", "author": {"@id": "https://fintlock.com/#org"}, "sameAs": ["https://www.tiktok.com/@plantsinpocket"]}, {"@type": "SoftwareApplication", "name": "Fintley", "url": "https://fintley.app", "applicationCategory": "FinanceApplication", "operatingSystem": "iOS", "description": "Real estate appraisal for iPhone.", "author": {"@id": "https://fintlock.com/#org"}}]}</script>
 </head>
 <body>
+  <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top wrap">
+    <div class="top-bar">
     <a class="brand" href="index.html" aria-label="Fintlock home">
       <img class="wm-light" src="assets/brand/fintlock-wordmark-on-light.svg" alt="Fintlock" width="110" height="28">
       <img class="wm-dark" src="assets/brand/fintlock-wordmark-on-dark.svg" alt="Fintlock" width="110" height="28">
@@ -36,84 +38,93 @@
       <a href="contact.html">Contact</a>
       <button class="skin-btn" type="button" aria-label="Switch color theme"><svg class="sun" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="3.5" stroke="currentColor" stroke-width="1.6"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.5 12.2A7 7 0 1 1 7.8 3.5a5.5 5.5 0 0 0 8.7 8.7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
     </nav>
+    </div>
   </header>
   <main id="main">
 
-    <section class="hero wrap">
-      <p class="eyebrow">Independent software studio &middot; Tampa, Florida</p>
-      <blockquote class="epigraph">
-        <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>
-        <cite>Frank Herbert, <i>Dune</i></cite>
-      </blockquote>
-    </section>
+    <section class="bento wrap" id="work" aria-label="Fintlock projects">
 
-    <section class="work wrap" id="work" aria-label="Projects">
+      <div class="tile t-hero" data-spot>
+        <p class="mono kicker"><span class="blink"></span>Fintlock <b>/</b> Software studio <b>/</b> Tampa, FL</p>
+        <blockquote class="epigraph">
+          <h1><span class="shine">&ldquo;Beginnings are such delicate times.&rdquo;</span></h1>
+          <cite>Frank Herbert, <i>Dune</i></cite>
+        </blockquote>
+      </div>
 
-      <article class="proj">
-        <a class="proj-media m-plants" href="https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495" rel="noopener" aria-label="Plants in Pocket on the App Store">
+      <div class="tile t-clock" data-spot>
+        <p class="mono label">Local time <b>/</b> Tampa</p>
+        <p class="clock mono" data-clock>--:--:--</p>
+        <dl class="readout mono">
+          <div><dt>Projects</dt><dd>03</dd></div>
+          <div><dt>Live</dt><dd>01</dd></div>
+          <div><dt>Build</dt><dd>62923f2</dd></div>
+        </dl>
+      </div>
+
+      <article class="tile t-proj t-plants" data-spot>
+        <a class="cover" href="https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495" rel="noopener" aria-label="Plants in Pocket on the App Store"></a>
+        <div class="art">
+          <div class="halo"></div>
           <img src="assets/work/plants-mark.webp" alt="" width="640" height="640" decoding="async">
-        </a>
-        <div class="proj-meta">
-          <span class="num">01</span>
-          <div>
-            <h2>Plants in Pocket</h2>
-            <p>Point your phone at a plant. Learn what it is, how it is doing, and what it needs this week.</p>
-            <div class="live" data-app-store="6790838495" hidden></div>
-          </div>
-          <div class="side">
-            <span class="tag on">Live</span>
-            <a class="go" href="https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495" rel="noopener">App Store <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          </div>
+        </div>
+        <div class="info">
+          <p class="mono label">01 <b>/</b> iPhone app</p>
+          <h2>Plants in Pocket</h2>
+          <p>Point your phone at a plant. Learn what it is, how it is doing, and what it needs this week.</p>
+          <div class="live mono" data-app-store="6790838495" hidden></div>
+          <div class="row"><span class="tag on">Live</span><span class="go">App Store <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
         </div>
       </article>
 
-      <article class="proj">
-        <a class="proj-media m-fintley" href="https://fintley.app" rel="noopener" aria-label="Fintley">
+      <article class="tile t-proj t-gridless" data-spot>
+        <div class="art">
+          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 860px) 100vw, 540px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async">
+          <div class="scan"></div>
+        </div>
+        <div class="info">
+          <p class="mono label">02 <b>/</b> Browser game</p>
+          <h2>Gridless</h2>
+          <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
+          <div class="row"><span class="tag">In development</span><span class="chips mono"><span>WebGPU</span><span>Open world</span></span></div>
+        </div>
+      </article>
+
+      <article class="tile t-proj t-fintley" data-spot>
+        <a class="cover" href="https://fintley.app" rel="noopener" aria-label="Fintley"></a>
+        <div class="info">
+          <p class="mono label">03 <b>/</b> iPhone app</p>
+          <h2>Fintley</h2>
+          <p>Type an address. Get a value, rent, cash flow, and a read on the deal, all on your iPhone.</p>
+          <div class="row"><span class="tag">In development</span><span class="go">fintley.app <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+        </div>
+        <div class="art">
           <div class="phones">
             <img src="assets/screens/fintley-home-dark.webp" srcset="assets/screens/fintley-home-dark-480.webp 480w, assets/screens/fintley-home-dark.webp 720w" sizes="(max-width: 720px) 30vw, 200px" alt="Fintley home screen" width="720" height="1565" decoding="async" loading=lazy>
             <img src="assets/screens/fintley-forecast-dark.webp" srcset="assets/screens/fintley-forecast-dark-480.webp 480w, assets/screens/fintley-forecast-dark.webp 720w" sizes="(max-width: 720px) 30vw, 200px" alt="Fintley appraisal with value, rent, and cash flow" width="720" height="1565" decoding="async" loading=lazy>
             <img src="assets/screens/fintley-deal-lab-dark.webp" srcset="assets/screens/fintley-deal-lab-dark-480.webp 480w, assets/screens/fintley-deal-lab-dark.webp 720w" sizes="(max-width: 720px) 30vw, 200px" alt="Fintley Deal Lab with adjustable assumptions" width="720" height="1565" decoding="async" loading=lazy>
           </div>
-        </a>
-        <div class="proj-meta">
-          <span class="num">02</span>
-          <div>
-            <h2>Fintley</h2>
-            <p>Type an address. Get a value, rent, cash flow, and a read on the deal, all on your iPhone.</p>
-          </div>
-          <div class="side">
-            <span class="tag">In development</span>
-            <a class="go" href="https://fintley.app" rel="noopener">fintley.app <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          </div>
         </div>
       </article>
 
-      <article class="proj">
-        <div class="proj-media m-shot">
-          <img src="assets/work/gridless-hero.webp" srcset="assets/work/gridless-hero-1080.webp 1080w, assets/work/gridless-hero.webp 2160w" sizes="(max-width: 1128px) 100vw, 1080px" alt="A dark red sports car on a country road at golden hour, the sun low behind the trees" width="2160" height="1215" decoding="async" loading="lazy">
-        </div>
-        <div class="proj-meta">
-          <span class="num">03</span>
-          <div>
-            <h2>Gridless</h2>
-            <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
-          </div>
-          <div class="side">
-            <span class="tag">In development</span>
-          </div>
-        </div>
-      </article>
-
-      <div class="next">
-        <span class="num">04</span>
-        <p><strong>In the workshop.</strong></p>
+      <div class="tile t-next" data-spot>
+        <p class="mono label">04 <b>/</b> Classified</p>
+        <p class="next-title">In the workshop.<span class="caret" aria-hidden="true"></span></p>
+        <div class="meter" aria-hidden="true"><i></i></div>
       </div>
+
+      <a class="tile t-contact" href="contact.html" data-spot>
+        <p class="mono label">Open channel</p>
+        <p class="hello">Say hello <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
+        <p class="mono mail">contact@fintlock.com</p>
+      </a>
+
     </section>
 
   </main>
   <footer class="foot wrap">
     <span>&copy; <span data-year>2026</span> Fintlock LLC &middot; Tampa, Florida</span>
-    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Published December 2, 2026">v2026.12.02-6f877dd</span></nav>
+    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Published December 2, 2026">v2026.12.02-62923f2</span></nav>
   </footer>
 </body>
 </html>
