@@ -1,5 +1,7 @@
 # Fintlock production handoff
 
+**Showcase redesign:** December 2026. Minimal studio page that teases projects; services pages retired to redirects; Contact kept. See README.md.
+
 **Redesign:** November 8, 2026. Soft studio design (light default, navy option), TV SmartHub service page, contact form, live App Store details, version stamps, 404 game. See README.md for how to build.
 
 

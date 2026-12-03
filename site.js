@@ -16,37 +16,16 @@
       var navy = doc.classList.toggle("skin-navy");
       store("fl-skin", navy ? "navy" : "light");
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", navy ? "#050b18" : "#eef1f7");
+      if (meta) meta.setAttribute("content", navy ? "#070d1b" : "#f4f5f8");
       label();
     });
   });
 
-  // ---- Floating nav shadow + mobile menu
-  var pill = document.getElementById("navpill");
-  if (pill) {
-    var onScroll = function () { pill.classList.toggle("scrolled", window.scrollY > 20); };
-    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
-  }
-  var sheet = document.getElementById("sheet"), openBtn = document.getElementById("menu-open"), closeBtn = document.getElementById("menu-close");
-  if (sheet && openBtn && closeBtn) {
-    var setMenu = function (open) {
-      sheet.classList.toggle("open", open);
-      openBtn.setAttribute("aria-expanded", String(open));
-      document.body.style.overflow = open ? "hidden" : "";
-      (open ? closeBtn : openBtn).focus({ preventScroll: true });
-    };
-    openBtn.addEventListener("click", function () { setMenu(true); });
-    closeBtn.addEventListener("click", function () { setMenu(false); });
-    sheet.addEventListener("click", function (e) { if (e.target.closest("a")) setMenu(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && sheet.classList.contains("open")) setMenu(false); });
-  }
-
-  // ---- TV theme tabs: rotate until someone picks one
-  document.querySelectorAll(".tabs").forEach(function (tabsEl) {
-    var tabs = [].slice.call(tabsEl.querySelectorAll(".tab"));
-    var host = tabsEl.parentElement;
-    var imgs = [].slice.call(host.querySelectorAll(".shots img"));
-    if (!tabs.length || !imgs.length) return;
+  // ---- TV SmartHub teaser: cycle the themes until someone picks one
+  document.querySelectorAll("[data-tv]").forEach(function (host) {
+    var tabs = [].slice.call(host.querySelectorAll("[role=tab]"));
+    var imgs = [].slice.call(host.querySelectorAll(".bezel img"));
+    if (!tabs.length || tabs.length !== imgs.length) return;
     var cur = 0, timer = null, picked = false;
     function show(i) {
       cur = i;
@@ -67,7 +46,7 @@
     if (!reduce && "IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
-          if (en.isIntersecting && !timer && !picked) timer = setInterval(function () { show((cur + 1) % tabs.length); }, 3800);
+          if (en.isIntersecting && !timer && !picked) timer = setInterval(function () { show((cur + 1) % tabs.length); }, 3200);
           else if (!en.isIntersecting) stop();
         });
       }, { threshold: 0.4 }).observe(host);
@@ -82,10 +61,10 @@
     try { cached = JSON.parse(store(cacheKey) || "null"); } catch (e) { cached = null; }
     var render = function (r) {
       var updated = new Date(r.currentVersionReleaseDate);
-      var bits = ['<span class="dot">Live on the App Store</span>', "<span>Version " + r.version + "</span>"];
+      var bits = ["<span>Version " + r.version + "</span>"];
       if (!isNaN(updated)) bits.push("<span>Updated " + updated.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + "</span>");
       if (r.formattedPrice) bits.push("<span>" + r.formattedPrice + "</span>");
-      if (r.userRatingCount >= 1) bits.splice(1, 0, "<span>★ " + Number(r.averageUserRating).toFixed(1) + " (" + r.userRatingCount + (r.userRatingCount === 1 ? " rating" : " ratings") + ")</span>");
+      if (r.userRatingCount >= 1) bits.unshift("<span>★ " + Number(r.averageUserRating).toFixed(1) + " (" + r.userRatingCount + (r.userRatingCount === 1 ? " rating" : " ratings") + ")</span>");
       appEls.forEach(function (el) { el.innerHTML = bits.join(""); el.hidden = false; });
     };
     if (cached && Date.now() - cached.t < 6 * 3600 * 1000) render(cached.r);
@@ -99,10 +78,8 @@
   var form = document.querySelector("[data-contact-form]");
   if (form) {
     var params = new URLSearchParams(location.search);
-    var kind = form.querySelector('[name="kind"]');
-    if (kind && params.get("type") === "tv") kind.value = "TV SmartHub";
     var status = form.querySelector(".form-status");
-    if (params.get("sent") === "1" && status) { status.textContent = "Thanks. Your note is in our inbox, and we'll reply within one business day."; status.className = "form-status ok"; }
+    if (params.get("sent") === "1" && status) { status.textContent = "Thanks. Your note is in our inbox."; status.className = "form-status ok"; }
     var src = document.createElement("input");
     src.type = "hidden"; src.name = "came_from"; src.value = document.referrer ? document.referrer.replace(location.origin, "") || "/" : "direct";
     form.appendChild(src);
@@ -116,15 +93,15 @@
       if (status) { status.textContent = "Sending…"; status.className = "form-status"; }
       var payload = {};
       data.forEach(function (v, k) { payload[k] = v; });
-      payload._subject = "Project inquiry" + (payload.kind ? " (" + payload.kind + ")" : "") + " from " + (payload.company || payload.name || "fintlock.com");
+      payload._subject = "Note from " + (payload.name || "fintlock.com");
       fetch("https://formsubmit.co/ajax/contact@fintlock.com", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok || String(j.success) === "false") throw new Error(j.message || "Send failed"); }); })
         .then(function () {
           form.reset();
-          if (status) { status.textContent = "Thanks. Your note is in our inbox, and we'll reply within one business day."; status.className = "form-status ok"; }
+          if (status) { status.textContent = "Thanks. Your note is in our inbox."; status.className = "form-status ok"; }
         })
         .catch(function () {
-          var body = ["Name: " + (payload.name || ""), "Email: " + (payload.email || ""), payload.company ? "Company: " + payload.company : "", payload.kind ? "Project type: " + payload.kind : "", "", payload.message || ""].filter(Boolean).join("\n");
+          var body = ["Name: " + (payload.name || ""), "Email: " + (payload.email || ""), "", payload.message || ""].filter(Boolean).join("\n");
           if (status) { status.innerHTML = 'That didn\'t send. <a href="mailto:contact@fintlock.com?subject=' + encodeURIComponent(payload._subject) + "&body=" + encodeURIComponent(body) + '">Send it from your email app instead</a>.'; status.className = "form-status err"; }
         })
         .then(function () { if (btn) btn.disabled = false; });
