@@ -1,5 +1,46 @@
 # Fintlock production handoff
 
+## Current work in progress (3 Dec 2026): branch `feature/desert-life`, PR #20, NOT merged
+
+**Live on `main` (do not redo):** Deep Desert redesign; real Tampa sun sky; WebGPU hero (`desert.js`); Speculation Rules + view transitions; perf readout; scroll-driven animation; dark-mode amber midday; lock restored in the wordmark (PR #14 to #19).
+
+**On this branch, awaiting the owner's approval before merge:**
+
+| Feature | Where | State |
+| --- | --- | --- |
+| Freighter (original design: flat deck, deep faceted belly, towers, lit seam, keel glow) | `desert.js` WGSL block "a vast hauler"; timeline in `fill()` (130 s cycle, first arrival about 10 s after load) | Second design pass done after the owner called the first one "empty" and "thin". He wants it fuller, intimidating, mysterious. Not yet shown to him. |
+| Night patrol (two craft, searchlight shaft that ends in a pool of light on the middle dune layer) | `desert.js` WGSL block "night patrol" | Reworked for believable lighting. The pool has visible stripes from the `grainy` term; soften it. Not yet shown to him. |
+| Real moon (phase and position, moonlight on dunes) | `lunar()` in `site.js`; WGSL block "the moon" | Done |
+| Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen |
+
+**Open items**
+
+1. Show the owner the new freighter and searchlights (render with `_dev/render_hero.py`), iterate, and merge PR #20 only when he says so. He has asked every time to approve before anything goes live.
+2. Daytime scene is undecided. He declined a sand-sailer and long-legged creatures. Offered and unanswered: a wandering dust devil, or a sandstorm front on the horizon.
+3. Offered, not built: shooting stars; live Tampa wind driving the blowing sand.
+4. Nobody has yet watched `desert.js` on a real GPU; all checks were software-rendered stills. Ask the owner how it looks and performs in Chrome or Safari.
+
+**Hard constraints from the owner**
+
+- Inspired by Dune, never a copy: no Heighliner, Sardaukar ships, sandworm (including any giant burrowing snake-like creature), or other designs, names or lettering from the books or films. All ships and creatures must be original designs.
+- Keep it barebones and in the existing tile layout; dark mode is the default.
+- Never touch `gridless/` (unlisted test build, must stay unlinked and out of prerender rules).
+- README content rules still apply (no em dashes in site copy, no made-up stats).
+- Everything in the hero stays inside the one shader: no image downloads, fast first paint, CSS scene as fallback, ships omitted under reduced motion.
+
+**How to work on it**
+
+- Edit `build.py` / `site.css` / `site.js` / `desert.js`, then `python3 build.py` (regenerates the HTML and the version hash). Commit the generated files too; GitHub Pages deploys `main` as is.
+- `?sky=HH:MM` pins Tampa time; `?sky=cycle` plays a day per minute.
+- Headless Chrome composites WebGPU canvases as black, so screenshots of the page show nothing. `_dev/render_hero.py` works around it: it renders the real WGSL offscreen with `window.FLDesert.fill()` and pastes the frame into the hero. Usage: `python3 -m http.server 8765 &` then `python3 _dev/render_hero.py "14:00@60,04:30@95" [--mob]` (Tampa time @ seconds since load; the freighter holds station from about 40 to 90 s; patrols need night; the moon is currently a waning crescent, up before dawn). Needs Playwright and Chrome with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader`. Output goes to `/tmp/hero-*.png`.
+- When patching the shader by string search, anchor on full unique lines: the uniform struct comments repeat phrases such as "night patrol".
+- Uniform buffer is 56 floats (224 bytes); layout is the `U` struct at the top of the WGSL and `fill()` in `desert.js`. Keep them in step.
+
+---
+
+## Earlier notes
+
+
 **Showcase redesign:** December 2026. Minimal studio page that teases projects; services pages retired to redirects; Contact kept. See README.md.
 
 **Redesign:** November 8, 2026. Soft studio design (light default, navy option), TV SmartHub service page, contact form, live App Store details, version stamps, 404 game. See README.md for how to build.
