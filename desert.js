@@ -31,22 +31,22 @@
     U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.14 : 0.19) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055; U[54] = 0; U[55] = 0;
-    // The burrower: one pass every 80 s, on screen for 32 of them (40%). Passes rotate: along the crest
+    // The burrower: one pass every 50 s, on screen for 20 of them (40%). Passes rotate: along the crest
     // left to right, diagonally down the dune face toward us, along the crest right to left, then back up
     // the face and away. Somewhere mid-pass its back plates rise clear of the sand for a few seconds.
     var wx = 0, wa = 0, wd = 1, wb = 0, wy = 0, wk = 0, ws = 1, wm = 0, rx = 0, ra = 0, rb = 0, wx0;
     if (!still) {
-      var wt = t + 50, cyc = Math.floor(wt / 80), ph = wt % 80, asp = w / h, kind = cyc % 4;
-      if (ph < 32) {
-        var p = ph / 32, x0, x1, xf, xn;
-        wa = Math.min(1, ph / 3, (32 - ph) / 3);
+      var wt = t + 20, cyc = Math.floor(wt / 50), ph = wt % 50, asp = w / h, kind = cyc % 4;
+      if (ph < 20) {
+        var p = ph / 20, x0, x1, xf, xn;
+        wa = Math.min(1, ph / 2, (20 - ph) / 2);
         if (kind === 0 || kind === 2) {
           wd = kind === 2 ? -1 : 1; x0 = -0.2; x1 = asp + 0.2;
           wx0 = function (pp) { return wd > 0 ? x0 + (x1 - x0) * pp : x1 - (x1 - x0) * pp; };
           wx = wx0(p);
         } else {
-          // across the face: far end just under the middle crest, near end behind the front dunes
-          var yf = st.hz + 0.13 - scr * 0.06, yn = st.hz + 0.31 - scr * 0.12;
+          // across the face: far end just under the middle crest, near end down among the front dunes
+          var yf = st.hz + 0.12 - scr * 0.06, yn = st.hz + 0.25 - scr * 0.12;
           xf = asp * (m ? 0.2 : 0.4); xn = asp * (m ? 0.95 : 0.85);
           var q = kind === 1 ? p : 1 - p;
           wm = 1; wd = kind === 1 ? 1 : -1;
@@ -54,15 +54,16 @@
           wx = wx0(p); wy = yf + (yn - yf) * q; wk = (yn - yf) / (xn - xf);
           ws = 0.75 + 0.9 * q;
           // ease the fade: it surfaces on the far slope and sinks out of sight behind the near dunes
-          wa = Math.min(1, ph / 4, (32 - ph) / 4);
+          wa = Math.min(1, ph / 2.5, (20 - ph) / 2.5);
         }
         var rnd = function (n) { return (((Math.sin(cyc * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1; };
         var bc = 0.35 + 0.3 * rnd(0);
-        // a rider on a dune bike races ahead of it. A coin toss per pass: they pull away and ride out of
-        // sight, or it catches them, rises under them and they are gone in a burst of sand.
+        // a rider on a dune bike races ahead of it, a little slower than it. A coin toss per pass: with a
+        // big enough head start they ride out of sight before it closes the gap; with a small one it
+        // catches them, rises under them and they are gone in a burst of sand.
         var caught = rnd(1) < 0.5, catchP = 0.62, g;
-        if (caught) { bc = catchP + 0.02; g = p < catchP ? 0.14 * (1 - p / catchP) : 0; }
-        else g = 0.14 + 0.5 * p * p;
+        if (caught) { bc = catchP + 0.02; g = p < catchP ? 0.16 * (1 - p / catchP) : 0; }
+        else g = 0.55 - 0.2 * p;
         rx = wx + g * wd * ws; ra = caught && p >= catchP ? 0 : wa;
         if (caught) { var bz = (p - catchP) / 0.12; rb = bz > -0.1 && bz < 1 ? Math.sin(Math.max(bz, 0) * Math.PI) : 0; rx = p >= catchP ? wx0(catchP) : rx; }
         var bq = (p - bc) / 0.11;
@@ -356,7 +357,12 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let gOn = select(1.0, smoothstep(dune(gx + o2, b2, 0.11, 0.6, 7.0) - 0.004, dune(gx + o2, b2, 0.11, 0.6, 7.0) + 0.002, gy), diag);
     if (u.rd.y > 0.001) {
       let rs = 0.0105 * S;
-      let q = vec2f((X - gx) * u.wm.z, y - gy + 0.0015 * S * abs(sin(t * 17.0))) / rs;
+      // lean with the ground: on the crest follow the dune's slope at the rider, across the face the path
+      let ge = 0.004;
+      let gsl = select((dune(gx + ge + o2, b2, 0.11, 0.6, 7.0) - wake(gx + ge, t) - dune(gx - ge + o2, b2, 0.11, 0.6, 7.0) + wake(gx - ge, t)) / (2.0 * ge), u.wn.y, diag);
+      let fw = normalize(vec2f(1.0, clamp(gsl, -1.2, 1.2) * u.wm.z));
+      let w0 = vec2f((X - gx) * u.wm.z, y - gy + 0.0015 * S * abs(sin(t * 17.0)));
+      let q = vec2f(dot(w0, fw), fw.x * w0.y - fw.y * w0.x) / rs;
       var fig = min(length(q - vec2f(-0.75, -0.32)) - 0.32, length(q - vec2f(0.8, -0.3)) - 0.3);
       fig = min(fig, bx(q, vec2f(0.0, -0.68), vec2f(0.85, 0.16)));
       fig = min(fig, bx(q, vec2f(0.65, -0.95), vec2f(0.06, 0.3)));

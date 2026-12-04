@@ -13,12 +13,12 @@
 | Real moon (phase and position, moonlight on dunes) | `lunar()` in `site.js`; WGSL block "the moon" | Done |
 | Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen. On phones the "Rendered live" label now sits in the flow under the location line, so it no longer overlaps when that line wraps. |
 
-**On branch `claude/vibrant-sagan-qmcwiq` (4 Dec 2026), awaiting the owner's approval:**
+**Live since PR #21 (4 Dec 2026), tuned the same day at the owner's request (pushed straight to `main` with his OK):**
 
 | Feature | Where | State |
 | --- | --- | --- |
-| Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm`, `wn` uniforms) | One pass every 80 s, visible 32 s (40%), first at about 30 s. Passes rotate: crest left to right, diagonally down the dune face toward the viewer, crest right to left, back up the face and away. On the diagonal its tail dips into the sand near the crest (the owner flagged a blocky cut-off; fixed). |
-| Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass. Coin toss per pass (seeded by the pass number): escapes off screen, or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
+| Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm`, `wn` uniforms) | One pass every 50 s, visible 20 s (40%), first at about 30 s (sped up from 80/32 s after the owner found it too slow). Passes rotate: crest left to right, diagonally down the dune face toward the viewer (path from hz+0.12 to hz+0.25, so it stays mostly in view), crest right to left, back up the face and away. On the diagonal its tail dips into the sand near the crest (the owner flagged a blocky cut-off; fixed). |
+| Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass; the bike leans with the slope of the sand under it. Coin toss per pass (seeded by the pass number): escapes because of a big head start (it is a little slower than the burrower, which closes the gap but runs out of screen), or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
 
 Uniform buffer is now 68 floats (272 bytes).
 
