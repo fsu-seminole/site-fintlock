@@ -61,6 +61,47 @@
   #loadFail button { all: unset; cursor: pointer; padding: 7px 13px 8px; border-radius: 2px; font: 600 14px 'Space Grotesk', Inter, sans-serif; background: var(--ink); color: #111317; }
   #loadFail button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   body.loadfail #splash .mid { visibility: hidden; }
+  /* UI step 12: the loading screen on the interface tokens (docs/ui-mock/loading.html): flat background, flat accent
+     trail, Space Grotesk title on the HUD's sizes, progress moved by transform only, and the "Load failed" card at the
+     top with the splash dimmed under it. html.nsp is set in the first body script unless '-oldsplash' (the rules above
+     are then the whole splash, as before). The tokens are the HUD's (.gh below), repeated here because the splash is up
+     before any bundle; no web font is waited for: line heights are fixed, so the font arriving moves nothing. */
+  html.nsp #splash, html.nsp #loadFail {
+    --accent: #FF5A1F; --ink: #F3F1EE; --ink-2: #B9BDC6; --ink-3: #8A9099; --behind: #FF6B5E;
+    --panel: rgba(12, 13, 16, .92); --line: rgba(255, 255, 255, .08); --cap: rgba(255, 255, 255, .14); --r: 4px; --r-s: 2px;
+    --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-fig: 'Space Grotesk', Inter, system-ui, sans-serif;
+    --k: 1; --t-xs: calc(12px * var(--k)); --t-s: calc(14px * var(--k)); --t-m: calc(16px * var(--k)); --t-l: calc(20px * var(--k)); --t-xxl: calc(60px * var(--k));
+    --edge: calc(32px * var(--k)); --gap: calc(8px * var(--k)); --ease: cubic-bezier(.2, .8, .2, 1);
+    color: var(--ink); font: 500 var(--t-m)/1.3 var(--font); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; -webkit-font-smoothing: antialiased; }
+  @media (max-width: 1400px), (max-height: 900px) { html.nsp #splash, html.nsp #loadFail { --k: .86; } }
+  html.nsp #splash { background: #0b0c0e; transition: opacity .24s; }
+  html.nsp #splash .mid { width: min(calc(620px * var(--k)), 84vw); }
+  html.nsp #splash .t { height: calc(var(--t-xxl) * .95); font: 700 var(--t-xxl)/.95 var(--font-fig); letter-spacing: -.03em; white-space: nowrap; }
+  html.nsp #splash .track { margin-top: calc(28px * var(--k)); container-type: inline-size; }
+  html.nsp #splash .road { border-radius: var(--r-s); background: var(--line); }
+  /* the trail is revealed, not resized: the lane window slides right while the trail inside slides back by the same amount */
+  html.nsp #splash .lane { overflow: hidden; transform: translateX(calc((var(--p, 0) - 1) * 100%)); transition: transform .5s var(--ease); }
+  html.nsp #splash .trail { width: 100% !important; transform: translateX(calc((1 - var(--p, 0)) * 100%)); transition: transform .5s var(--ease); -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px); mask-image: linear-gradient(90deg, transparent, #000 64px); }
+  html.nsp #splash .trail i { border-radius: 0; background: var(--accent); }
+  html.nsp #splash .trail i:nth-child(2) { opacity: .7; }
+  html.nsp #splash .trail i:nth-child(3) { opacity: .45; }
+  html.nsp #splash .car { left: 0; transform: translateX(calc(var(--p, 0) * (100cqw - 114.7px))); transition: transform .5s var(--ease), opacity .24s; }
+  html.nsp #splash .meta { height: calc(var(--t-s) * 1.3); margin-top: calc(14px * var(--k)); font: 500 var(--t-s)/1.3 var(--font); color: var(--ink-2); }
+  html.nsp #splash .pct { font: 600 var(--t-s)/1.3 var(--font); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { html.nsp #splash .car, html.nsp #splash .lane, html.nsp #splash .trail { transition: none; } }
+  html.nsp body.loadfail #splash .mid { visibility: visible; }
+  html.nsp body.loadfail #splash .car, html.nsp body.loadfail #splash .trail { opacity: .5; }
+  html.nsp body.loadfail #splash .car .wh { animation: none; }
+  html.nsp #loadFail { top: var(--edge); transform: translateX(-50%); width: min(calc(640px * var(--k)), calc(100vw - 2 * var(--edge))); padding: calc(16px * var(--k)) calc(20px * var(--k)); background: var(--panel); border-radius: var(--r); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); overflow: hidden; }
+  html.nsp #loadFail::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--behind); }
+  html.nsp #loadFail b { font-size: var(--t-l); font-weight: 600; letter-spacing: 0; }
+  html.nsp #loadFail .s { margin-top: 4px; font-size: var(--t-s); color: var(--ink-2); }
+  html.nsp #loadFail pre { margin: calc(12px * var(--k)) 0 0; padding: calc(10px * var(--k)) calc(12px * var(--k)); max-height: 9em; overflow: hidden; background: rgba(255, 255, 255, .04); border-radius: var(--r-s); font: 500 var(--t-xs)/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.nsp #loadFail .acts { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: calc(14px * var(--k)); }
+  html.nsp #loadFail button { display: inline-flex; align-items: center; gap: var(--gap); height: calc(40px * var(--k)); padding: 0 calc(16px * var(--k)); border-radius: var(--r); font: 600 var(--t-m)/1 var(--font); color: var(--ink); background: var(--cap); }
+  html.nsp #loadFail button.pri { background: var(--accent); color: #fff; }
+  html.nsp #loadFail .cap { display: inline-flex; align-items: center; justify-content: center; min-width: calc(22px * var(--k)); height: calc(22px * var(--k)); padding: 0 calc(6px * var(--k)); border-radius: var(--r-s); background: rgba(0, 0, 0, .22); font: 600 var(--t-xs)/1 var(--font); }
+  html.nsp body.loadfail #err { top: auto; bottom: 16px; max-height: 40%; }
   #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 14px; }
   /* Interface tokens (docs/ui-mock/tokens.css, owner's choices of 4 Dec). Scoped to .gh, the driving HUD root (js/hud.js),
      so the Car Lab, loading screen, menu and map keep their own values until they are moved over ('-hudold': not used). */
@@ -115,7 +156,7 @@
     // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
     if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=5980ecf034']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=0b344c2aa1']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -131,17 +172,32 @@
   function loadFail(msg) { if (document.getElementById('loadFail')) return;
     const lines = String(msg).replace(/^Load failed:\s*/, '').split('\n').map((l) => l.trim()).filter(Boolean), at = lines.slice(1).find((l) => /^at /.test(l));
     const d = document.createElement('div'); d.id = 'loadFail'; d.setAttribute('role', 'alert');
+    if (document.documentElement.classList.contains('nsp')) return loadFail2(d, msg, lines, at);
     d.innerHTML = '<b>Load failed</b><p></p><button type="button">Reload</button>';
     d.querySelector('p').textContent = lines[0] + (at ? '\n' + at.replace(/\(?https?:\/\/[^)]*\/([^/)]+)\)?$/, '$1') : '');
     d.querySelector('button').onclick = () => location.reload();
     document.body.append(d); document.body.classList.add('loadfail'); d.querySelector('button').focus(); }
+  // UI step 12 ('-oldsplash' = the card above): the mock's error card at the top, the splash dimmed under it and
+  // stopped where it was; Enter reloads, "Copy report" puts the error, tokens and browser on the clipboard
+  function loadFail2(d, msg, lines, at) {
+    const pe = document.getElementById('splashPct'), me = document.getElementById('splashMsg'), pct = pe ? pe.textContent : '', stage = me ? me.textContent : '';
+    d.innerHTML = '<b>Load failed</b><div class="s"></div><pre></pre><div class="acts"><button type="button" class="pri"><span class="cap">Enter</span>Reload</button><button type="button">Copy report</button></div>';
+    d.querySelector('.s').textContent = (pct ? 'Stopped at ' + pct + '. ' : '') + 'Reload to try again.';
+    d.querySelector('pre').textContent = lines[0] + (at ? '\n    ' + at.replace(/\(?https?:\/\/[^)]*\/([^/)]+)\)?$/, '$1') : '');
+    const [rb, cb] = d.querySelectorAll('button'); rb.onclick = () => location.reload();
+    cb.onclick = () => { const rep = ['Gridless load failed at ' + pct + ' (' + stage + ')', location.hash, navigator.userAgent, String(msg)].join('\n');
+      const ok = () => (cb.lastChild.textContent = 'Copied'), no = () => (cb.lastChild.textContent = 'Copy failed');
+      try { navigator.clipboard.writeText(rep).then(ok, no); } catch (e) { no(); } };
+    addEventListener('keydown', (e) => { if (e.key === 'Enter' && document.activeElement !== cb) { e.preventDefault(); location.reload(); } });
+    if (me) me.textContent = 'Stopped';
+    document.body.append(d); document.body.classList.add('loadfail'); rb.focus(); }
   window.addEventListener('error', (ev) => showErr('Error: ' + (ev.message || ev) + (ev.filename ? '\n  at ' + ev.filename.split('/').pop() + ':' + ev.lineno : '')));
   window.addEventListener('unhandledrejection', (ev) => showErr('Rejection: ' + (ev.reason && (ev.reason.stack || ev.reason.message) || ev.reason)));
   const _ce = console.error; console.error = function (...a) { try { showErr('console.error: ' + a.map(x => (x && x.stack) || String(x)).join(' ').slice(0, 600)); } catch (e) {} _ce.apply(console, a); };
 </script>
 </head>
 <body>
-<script>if (location.hash.replace('#', '').split('-').indexOf('drive') >= 0) document.body.className = 'splash';</script>
+<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) document.documentElement.classList.add('nsp'); })();</script>
 <div id="splash"><div class="mid"><div class="t">Gridless</div><div class="track" aria-hidden="true"><div class="road"></div><div class="lane"><div class="trail" id="splashBar"><i></i><i></i><i></i></div></div><div class="car"><svg width="114.7" height="31.7" viewBox="0 0 114.7 31.7" style="left:0;top:0"><path d="M0 12.5L1.4 10.1L6.5 8.8L14.2 8.3L21.4 7.7L28.6 6L35.8 3.7L43 1.8L49 1.2L55 2L61 5.4L65.8 8.8L69.4 10.8L72.2 11.7L81.4 12.5L91 13.2L100.6 14L107.8 14.9L111.4 16L113.3 17L114.7 19.2L114.7 23L113.3 25.9L110.2 28.1L103 29L20.2 28.8L15.4 28.1L10.6 26.2L5.8 24.2L2.2 22.8L0.7 20.9L0 18.2Z" fill="#ece9e4"/><path d="M20.2 9.2L22.1 9L24 8.5L25.9 8.1L27.8 7.6L29.8 7.1L31.7 6.5L33.6 5.8L35.5 5.2L37.4 4.7L39.4 4.2L41.3 3.7L43.2 3.3L45.1 3.1L47 2.9L49 2.7L50.9 2.9L52.8 3.2L54.7 3.4L56.6 4.4L58.6 5.5L60.5 6.6L62.4 7.8L64.3 9.2L66.2 10.5L66.2 11L64.3 9.8L62.4 9.7L60.5 9.6L58.6 9.4L56.6 9.3L54.7 9.2L52.8 9.1L50.9 9L49 8.9L47 8.8L45.1 8.7L43.2 8.7L41.3 8.5L39.4 8.4L37.4 8.3L35.5 8.2L33.6 8.1L31.7 8L29.8 7.9L27.8 8.1L25.9 8.5L24 9L22.1 9.4L20.2 9.7Z" fill="#1d232b"/><rect x="0.4" y="12.7" width="3" height="2.6" rx="1.2" fill="#FF3B2F"/><rect x="110.9" y="15.8" width="3.6" height="2" rx="1" fill="#FFE9B8"/></svg><svg class="wh" style="left:83.9px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg><svg class="wh" style="left:16.7px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg></div></div><div class="meta"><span id="splashMsg" aria-live="polite">Starting</span><span class="pct" id="splashPct">0%</span></div></div></div>
 <script>window.__splash = function (p) { var s = document.getElementById('splash'); if (s) s.style.setProperty('--p', p.toFixed(4)); var e = document.getElementById('splashPct'); if (e) e.textContent = Math.round(p * 100) + '%'; };</script>
 <canvas id="c" aria-label="3D car showroom"></canvas>
@@ -172,7 +228,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=5980ecf034") : (src ? "./js/main.js" : "./js/lab.min.js?v=1e05f5a21d")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=0b344c2aa1") : (src ? "./js/main.js" : "./js/lab.min.js?v=a632b4ff2f")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
