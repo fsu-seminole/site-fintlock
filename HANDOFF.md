@@ -8,10 +8,10 @@
 
 | Feature | Where | State |
 | --- | --- | --- |
-| Freighter (original design: one long, ring-banded monolithic hull with a blunt nose, stern collar, keel plate, lit hangar slit with a slow travelling pulse, nose beacon; heavy atmospheric haze for scale) | `desert.js` WGSL block "a vast hauler"; timeline in `fill()` (130 s cycle, first arrival about 10 s after load) | Third pass (4 Dec): the owner said the deck-and-towers version looked like the Titanic and asked for the scale and feel of a Heighliner without imitating it. Rendered at day, dusk and night; awaiting his approval. |
+| Freighter (original design: one long, ring-banded monolithic hull with a blunt nose, stern collar, keel plate, lit hangar slit with a slow travelling pulse, nose beacon; heavy atmospheric haze for scale) | `desert.js` WGSL block "a vast hauler"; timeline in `fill()` (130 s cycle, first arrival about 10 s after load) | Third pass (4 Dec): the owner said the deck-and-towers version looked like the Titanic and asked for the scale and feel of a Heighliner without imitating it. Rendered at day, dusk and night. Fourth pass: about 10% larger on screen than the original freighter, with more haze so it reads as farther away; he said "almost there". Awaiting approval. |
 | Night patrol (two craft, searchlight shaft that ends in a pool of light on the middle dune layer) | `desert.js` WGSL block "night patrol" | Reworked for believable lighting; the striping in the pool is gone (noise instead of a sine). |
 | Real moon (phase and position, moonlight on dunes) | `lunar()` in `site.js`; WGSL block "the moon" | Done |
-| Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen |
+| Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen. On phones the "Rendered live" label now sits in the flow under the location line, so it no longer overlaps when that line wraps. |
 
 **Open items**
 

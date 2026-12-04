@@ -256,7 +256,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
   .t-plants,.t-gridless{grid-column:span 12}
   .t-gridless{min-height:460px}
   .t-hero{min-height:520px}
-  .engine{top:calc(clamp(24px,2.6vw,34px) + 24px);left:clamp(24px,2.6vw,34px);right:auto}
+  .engine{position:static;order:1;margin-top:10px}
+  .t-hero .epigraph{order:2;margin-top:auto}
   .orb{width:84px}
   .t-fintley{grid-template-columns:1fr}
   .t-fintley .art{order:-1;min-height:300px}

@@ -21,14 +21,14 @@
     put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
     put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
     // The freighter: about every two minutes it glides in from high on the left, holds station, then leaves.
-    var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.55 : 0.6, hy = m ? 0.18 : 0.23, k;
+    var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.55 : 0.6, hy = m ? 0.25 : 0.21, k;
     if (!still) {
       var tau = (t + 120) % 130;
       if (tau < 30) { k = 1 - Math.pow(1 - tau / 30, 3); fx = -0.35 + (hx + 0.35) * k; fy = hy - 0.1 * (1 - k); fa = Math.min(1, tau / 6); fs = 0.72 + 0.28 * k; }
       else if (tau < 80) { fx = hx + Math.sin((tau - 30) * 0.12) * 0.004; fy = hy + Math.sin((tau - 30) * 0.35) * 0.004; fa = 1; }
       else if (tau < 105) { k = Math.pow((tau - 80) / 25, 3); fx = hx + k; fy = hy - 0.25 * k; fa = 1 - k; fs = 1 - 0.3 * k; }
     }
-    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.15 : 0.29) * fs;
+    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.14 : 0.19) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055; U[54] = 0; U[55] = 0;
     return U;
@@ -208,7 +208,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let lon = step(0.45, hash(vec2f(li, 7.0))) * (0.5 + 0.5 * sin(t * (0.4 + hash(vec2f(li, 9.0))) + li));
     sc += vec3f(1.0, 0.7, 0.42) * exp(-dot(lp, lp) * 2500.0) * lon * (0.35 + 0.9 * (1.0 - day));
     // the air between us and something this big
-    sc = mix(sc, sky, 0.24 + 0.16 * day);
+    sc = mix(sc, sky, 0.3 + 0.18 * day);
     c = mix(c, sc, ship * u.fr.z);
     // a long, dim glow along the keel, breathing slowly
     let ug = (fq - vec2f(-0.1, 0.33 + fq.x * 0.05)) / vec2f(1.0, 0.07);
