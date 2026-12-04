@@ -88,6 +88,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .gpu{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.4s var(--ease)}
 .gpu-on .gpu{opacity:1}
 .gpu-on .orb,.gpu-on .dunes,.gpu-on .stars,.gpu-on .motes{visibility:hidden;animation-play-state:paused;transition:visibility 0s 1.5s}
+.t-hero{cursor:ew-resize;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.t-hero.scrubbing,.scrubbing .orb,.scrubbing .orb::before{transition:none}
+.scrub{position:absolute;right:clamp(24px,2.6vw,34px);bottom:clamp(24px,2.6vw,34px);margin:0;font-size:9px;font-variant-numeric:tabular-nums}
 .engine{position:absolute;top:clamp(24px,2.6vw,34px);right:clamp(24px,2.6vw,34px);margin:0;font-size:8.5px;opacity:.72}
 .engine::before{content:"";display:inline-block;width:6px;height:6px;margin-right:9px;border-radius:50%;background:currentColor;vertical-align:1px;animation:pulse 2.4s ease-in-out infinite}
 .t-hero.ink-dark{color:#2a170d}

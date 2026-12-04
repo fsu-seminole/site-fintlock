@@ -75,6 +75,20 @@
       var az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha));
       return { elev: el / R, az: (az / R + 360) % 360 };
     }
+    // The moon: where it is over Tampa, how much of it is lit, and which side.
+    function lunar(d) {
+      var n = d.getTime() / 864e5 + 2440587.5 - 2451545, P2 = Math.PI * 2;
+      var lam = (218.316 + 13.176396 * n) * R + 6.289 * R * Math.sin((134.963 + 13.064993 * n) * R);
+      var bet = 5.128 * R * Math.sin((93.272 + 13.22935 * n) * R), eps = (23.439 - 4e-7 * n) * R;
+      var ra = Math.atan2(Math.sin(lam) * Math.cos(eps) - Math.tan(bet) * Math.sin(eps), Math.cos(lam));
+      var dec = Math.asin(Math.sin(bet) * Math.cos(eps) + Math.cos(bet) * Math.sin(eps) * Math.sin(lam));
+      var ha = ((18.697374558 + 24.06570982441908 * n) % 24) * 15 * R + LON * R - ra, lat = LAT * R;
+      var el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+      var az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha));
+      var g = ((357.528 + 0.9856003 * n) % 360) * R, sun = ((280.46 + 0.9856474 * n) % 360 + 1.915 * Math.sin(g)) * R;
+      var elong = (((lam - sun) % P2) + P2) % P2;
+      return { elev: el / R, az: (az / R + 360) % 360, lit: (1 - Math.cos(elong)) / 2, waxing: elong < Math.PI };
+    }
     function tampaMidnight(d) {
       try {
         var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
@@ -83,7 +97,9 @@
         return Date.UTC(p.year, p.month - 1, p.day) - (wall - Math.floor(d.getTime() / 1000) * 1000);
       } catch (e) { return d.getTime() - (d.getTime() % 864e5); }
     }
-    function now() {
+    var scrub = 0;
+    function now() { var b = base(); return scrub ? new Date(b.getTime() + scrub) : b; }
+    function base() {
       var d = new Date();
       if (cycle) return new Date(tampaMidnight(d) + (4 / 24 + ((Date.now() - t0) / 60000) % 1) * 864e5);
       if (pin) return new Date(tampaMidnight(d) + (+pin[0] % 24) * 36e5 + (+(pin[1] || 0) % 60) * 6e4);
@@ -145,7 +161,15 @@
       // The sun arcs across the right of the scene (morning at the edge, evening toward the middle),
       // so it never sits behind the quote.
       var p = clamp((s.az - 60) / 240, 0, 1);
+      var mn = lunar(d), mp = clamp((mn.az - 60) / 240, 0, 1);
       return {
+        moon: {
+          x: mobile ? 0.84 - mp * 0.2 : 0.93 - mp * 0.24,
+          y: hz - clamp(mn.elev, 0, 80) / 80 * (hz - 0.1),
+          k: mn.lit * (mn.waxing ? 1 : -1),
+          vis: clamp(mn.elev / 4, 0, 1) * clamp((3 - e) / 8, 0, 1)
+        },
+        patrol: clamp((-3 - e) / 5, 0, 1),
         date: d, elev: e, az: s.az, hz: hz, mobile: mobile, c: c,
         x: mobile ? 0.84 - p * 0.2 : 0.93 - p * 0.24,
         y: hz - clamp(e, -12, 80) / 80 * (hz - 0.1),
@@ -176,6 +200,34 @@
     setInterval(apply, cycle ? 120 : 20000);
     // Switching themes re-lights the scene straight away.
     if (window.MutationObserver) new MutationObserver(apply).observe(doc, { attributes: true, attributeFilter: ["class"] });
+    // Drag across the scene to pull the sun through the day; let go and it eases back to now.
+    var drag = null, raf = 0, tag = document.querySelector("[data-scrub]"), hhmm = null;
+    try { hhmm = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch (e) {}
+    function showTag() { if (tag && hhmm) { tag.textContent = hhmm.format(now()) + " \u00b7 Tampa"; tag.hidden = false; } }
+    function settle() {
+      scrub *= 0.86;
+      if (Math.abs(scrub) < 45000) { scrub = 0; host.classList.remove("scrubbing"); if (tag) tag.hidden = true; apply(); return; }
+      apply(); showTag();
+      raf = requestAnimationFrame(settle);
+    }
+    host.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      cancelAnimationFrame(raf);
+      drag = { x: e.clientX, s: scrub, on: scrub !== 0 };
+    });
+    window.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (!drag.on && Math.abs(dx) < 6) return;
+      drag.on = true;
+      host.classList.add("scrubbing");
+      scrub = drag.s + dx / Math.max(1, host.clientWidth) * 864e5;
+      apply(); showTag();
+    });
+    function release() { if (!drag) return; var was = drag.on; drag = null; if (was) raf = requestAnimationFrame(settle); }
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+
     window.addEventListener("resize", function () { if (cur && cur.mobile !== (window.matchMedia && matchMedia("(max-width: 760px)").matches)) apply(); });
 
     // Clock tile: the next sunrise or sunset, counted down.

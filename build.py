@@ -115,6 +115,7 @@ HOME = f"""
           <canvas class="gpu" width="1" height="1"></canvas>
         </div>
         <p class="lbl engine" data-engine hidden>Rendered live &middot; WebGPU</p>
+        <p class="lbl scrub" data-scrub hidden></p>
         <p class="lbl">Software studio <span>&middot;</span> Tampa, Florida</p>
         <blockquote class="epigraph">
           <h1>&ldquo;Beginnings are such delicate times.&rdquo;</h1>

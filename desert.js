@@ -10,6 +10,31 @@
   if (!canvas) return;
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
+  var U = new Float32Array(56);
+  function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
+  function fill(st, t, w, h, scr, ptr, still) {
+    var m = st.mobile;
+    U[0] = w; U[1] = h; U[2] = still ? 40 : t; U[3] = st.hz;
+    U[4] = st.x; U[5] = st.y; U[6] = (m ? 0.075 : 0.13) * st.scale; U[7] = st.glow;
+    U[8] = st.stars; U[9] = st.elev; U[10] = scr; U[11] = ptr;
+    put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
+    put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
+    // The freighter: about every two minutes it glides in from high on the left, holds station, then leaves.
+    var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.38 : 0.57, hy = m ? 0.2 : 0.15, k;
+    if (!still) {
+      var tau = (t + 120) % 130;
+      if (tau < 30) { k = 1 - Math.pow(1 - tau / 30, 3); fx = -0.35 + (hx + 0.35) * k; fy = hy - 0.1 * (1 - k); fa = Math.min(1, tau / 6); fs = 0.72 + 0.28 * k; }
+      else if (tau < 80) { fx = hx + Math.sin((tau - 30) * 0.12) * 0.004; fy = hy + Math.sin((tau - 30) * 0.35) * 0.004; fa = 1; }
+      else if (tau < 105) { k = Math.pow((tau - 80) / 25, 3); fx = hx + k; fy = hy - 0.25 * k; fa = 1 - k; fs = 1 - 0.3 * k; }
+    }
+    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.14 : 0.2) * fs;
+    U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
+    U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055; U[54] = 0; U[55] = 0;
+    return U;
+  }
+  window.FLDesert = { fill: fill };
+
   var WGSL = /* wgsl */ `
 struct U {
   a: vec4f,    // width, height, time, horizon
@@ -17,6 +42,9 @@ struct U {
   c: vec4f,    // stars, sun elevation, scroll, pointer
   top: vec4f, mid: vec4f, low: vec4f, hor: vec4f,
   d1: vec4f, d2: vec4f, d3: vec4f, sun: vec4f,
+  fr: vec4f,   // freighter x, y, presence, size
+  mn: vec4f,   // moon x, y, lit fraction (signed: + waxing), visibility
+  ex: vec4f,   // night patrol, moon radius
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -52,6 +80,11 @@ fn dune(x: f32, base: f32, amp: f32, freq: f32, seed: f32) -> f32 {
   return base - amp * r;
 }
 
+fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
+  let d = abs(p - c) - hs;
+  return max(d.x, d.y);
+}
+
 fn skyAt(y: f32, hz: f32) -> vec3f {
   let t = clamp(y / hz, 0.0, 1.0);
   var c = mix(u.top.rgb, u.mid.rgb, smoothstep(0.0, 0.45, t));
@@ -71,6 +104,9 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let light = col * 1.24 + u.sun.rgb * 0.05 * day;
   var c = mix(shade, light, pow(lit, 0.8));
   c = mix(c, col * 0.9, night * 0.75);
+  // moonlight picks out the faces turned toward the moon
+  let Lm = normalize(vec2f(u.mn.x * u.a.x / u.a.y - X, (u.mn.y - h) * 1.4));
+  c += vec3f(0.07, 0.09, 0.14) * clamp(dot(n, Lm), 0.0, 1.0) * u.mn.w * abs(u.mn.z) * night;
   // wind ripples on the sand
   c *= 1.0 + rough * 0.035 * sin(X * 150.0 + (y - h) * 60.0 + fbm(vec2f(X * 3.0, y * 9.0)) * 7.0);
   let rim = exp(-max(y - h, 0.0) * 95.0) * u.b.w * (1.0 - day * 0.55) * (0.35 + 0.65 * lit);
@@ -101,6 +137,53 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let star = step(0.985, hash(g)) * smoothstep(0.09, 0.0, length(sp)) * (0.6 + 0.4 * sin(t * 2.0 + hash(g) * 60.0));
   c += vec3f(star) * u.c.x * (1.0 - smoothstep(hz * 0.6, hz, y));
 
+  // the moon, in tonight's real phase
+  if (u.mn.w > 0.001) {
+    let mP = vec2f(u.mn.x * aspect, u.mn.y);
+    let mq = (vec2f(X, y) - mP) / u.ex.y;
+    let md = length(mq);
+    let disc = smoothstep(1.0, 0.93, md);
+    let side = select(-1.0, 1.0, u.mn.z >= 0.0);
+    let term = (1.0 - 2.0 * abs(u.mn.z)) * sqrt(max(1.0 - mq.y * mq.y, 0.0));
+    let lit = smoothstep(-0.07, 0.07, mq.x * side - term);
+    let face = vec3f(0.93, 0.94, 0.9) * (0.78 + 0.22 * fbm(mq * 2.3 + vec2f(4.0, 9.0))) * (1.0 - 0.25 * md * md);
+    c = mix(c, mix(skyAt(y, hz) + vec3f(0.035, 0.04, 0.055), face, lit), disc * u.mn.w);
+    c += vec3f(0.5, 0.58, 0.8) * exp(-md * 1.1) * 0.22 * abs(u.mn.z) * u.mn.w;
+  }
+
+  // a freighter holding station high over the desert
+  if (u.fr.z > 0.001) {
+    let fq = (vec2f(X, y) - vec2f(u.fr.x * aspect, u.fr.y)) / u.fr.w;
+    let aa = 1.5 / (res.y * u.fr.w);
+    let day = smoothstep(-6.0, 10.0, u.c.y);
+    // a long hauler: chamfered spine, bridge stepped up at the stern, cargo pods slung beneath
+    let spine = max(abs(fq.y) - 0.055, abs(fq.x) + abs(fq.y) * 2.5 - 1.0);
+    let bridge = min(bx(fq, vec2f(-0.45, -0.1), vec2f(0.22, 0.05)), bx(fq, vec2f(-0.52, -0.18), vec2f(0.1, 0.035)));
+    let fore = bx(fq, vec2f(0.35, -0.075), vec2f(0.25, 0.022));
+    let px = fq.x + 0.15;
+    let pods = bx(vec2f(px - 0.3 * clamp(round(px / 0.3), -2.0, 1.0), fq.y), vec2f(0.0, 0.115), vec2f(0.12, 0.052));
+    let mast = bx(fq, vec2f(-0.56, -0.3), vec2f(0.008, 0.09));
+    let probe = bx(fq, vec2f(0.72, 0.17), vec2f(0.008, 0.13));
+    let ship = smoothstep(aa, -aa, min(min(min(spine, bridge), min(fore, pods)), min(mast, probe)));
+    let sky = skyAt(y, hz);
+    var sc = mix(sky * 0.42, sky, 0.22) + vec3f(0.045, 0.05, 0.07) * (1.0 - day);
+    sc += u.hor.rgb * 0.1 * smoothstep(-0.08, 0.1, fq.y) * day;
+    sc += u.sun.rgb * 0.1 * smoothstep(0.0, -0.16, fq.y) * u.b.w;
+    c = mix(c, sc, ship * u.fr.z);
+    var glow = 0.0;
+    for (var i = 0; i < 5; i++) {
+      let lp = fq - vec2f(-0.86 + 0.43 * f32(i), 0.0);
+      glow += exp(-dot(lp, lp) * 1800.0);
+    }
+    for (var i = 0; i < 4; i++) {
+      let lp = fq - vec2f(-0.75 + 0.3 * f32(i), 0.17);
+      glow += exp(-dot(lp, lp) * 4000.0) * 0.6;
+    }
+    c += vec3f(1.0, 0.82, 0.55) * glow * (0.15 + 0.85 * (1.0 - day)) * u.fr.z;
+    let bp = fq - vec2f(-0.56, -0.4);
+    c += vec3f(1.0, 0.25, 0.15) * exp(-dot(bp, bp) * 1200.0) * pow(0.5 + 0.5 * sin(t * 3.0), 4.0) * u.fr.z;
+  }
+
   // dunes, far to near; each drifts a little with the wind, the pointer and the scroll
   let e = 0.0025;
   let o1 = t * 0.0015 + ptr * 0.012;
@@ -110,7 +193,9 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let b2 = hz + 0.15 - scr * 0.06;
   let b3 = hz + 0.31 - scr * 0.12;
   let h1 = dune(X + o1, b1, 0.065, 0.9, 1.0);
+  var ground = 0.0;
   if (y > h1) {
+    ground = 1.0;
     let lc = layer(u.d1.rgb, X, y, h1, dune(X + o1 - e, b1, 0.065, 0.9, 1.0), dune(X + o1 + e, b1, 0.065, 0.9, 1.0), e, sunP, 0.2);
     c = mix(lc, u.hor.rgb, 0.32);
   }
@@ -122,6 +207,30 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let h3 = dune(X + o3, b3, 0.15, 0.42, 13.0);
   if (y > h3) {
     c = layer(u.d3.rgb, X, y, h3, dune(X + o3 - e, b3, 0.15, 0.42, 13.0), dune(X + o3 + e, b3, 0.15, 0.42, 13.0), e, sunP, 1.0);
+  }
+
+  // night patrol: two small craft cross low over the dunes, sweeping the sand with searchlights
+  if (u.ex.x > 0.001) {
+    for (var i = 0; i < 2; i++) {
+      let fi = f32(i);
+      let dir = 1.0 - 2.0 * fi;
+      let px = fract(t * (0.011 + 0.004 * fi) + 0.3 + 0.45 * fi);
+      let cp = vec2f(mix(-0.3, aspect + 0.3, select(1.0 - px, px, i == 0)), hz - 0.13 - 0.05 * fi + sin(t * 0.6 + fi * 2.0) * 0.006);
+      let r = vec2f(X, y) - cp;
+      let ang = sin(t * 0.5 + fi * 1.7) * 0.5 + dir * 0.25;
+      let bd = vec2f(sin(ang), cos(ang));
+      let along = dot(r, bd);
+      let perp = abs(r.x * bd.y - r.y * bd.x);
+      let wdt = 0.01 + along * 0.2;
+      let cone = smoothstep(wdt, wdt * 0.25, perp) * step(0.0, along) * exp(-along * 2.6);
+      c += vec3f(0.75, 0.86, 1.0) * cone * (0.09 + 0.5 * ground) * u.ex.x;
+      let bq = vec2f(r.x * dir, r.y) / 0.02;
+      let body = min(abs(bq.x) * 0.45 + abs(bq.y) * 1.7, abs(bq.x + 1.5) * 1.3 + abs(bq.y + 0.55) * 1.3) - 1.0;
+      c = mix(c, vec3f(0.1, 0.11, 0.14), smoothstep(0.15, 0.0, body) * u.ex.x);
+      c += vec3f(0.9, 0.95, 1.0) * exp(-dot(r, r) * 30000.0) * u.ex.x;
+      let tl = r - vec2f(-0.034 * dir, -0.012);
+      c += vec3f(1.0, 0.2, 0.12) * exp(-dot(tl, tl) * 60000.0) * step(0.0, sin(t * 5.0 + fi * 2.0)) * u.ex.x;
+    }
   }
 
   // sand lifting off the near crests, and grains carried on the wind
@@ -171,9 +280,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       primitive: { topology: "triangle-list" }
     });
   } catch (e) { console.warn("Fintlock desert pipeline:", e); return; }
-  var ubuf = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  var ubuf = device.createBuffer({ size: 224, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   var bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
-  var U = new Float32Array(44);
 
   // Size: device pixels, capped, and scaled down if this machine can't keep up.
   var dpr = Math.min(window.devicePixelRatio || 1, 1.5), scale = 1;
@@ -194,17 +302,12 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   });
   host.addEventListener("pointerleave", function () { ptrT = 0; });
 
-  function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
   var started = false, t0 = performance.now(), last = 0, slow = 0, frames = 0;
   function frame(now) {
     if (!st) return;
     var r = host.getBoundingClientRect();
     ptr += (ptrT - ptr) * 0.04;
-    U[0] = canvas.width; U[1] = canvas.height; U[2] = reduce ? 40 : (now - t0) / 1000; U[3] = st.hz;
-    U[4] = st.x; U[5] = st.y; U[6] = (st.mobile ? 0.075 : 0.13) * st.scale; U[7] = st.glow;
-    U[8] = st.stars; U[9] = st.elev; U[10] = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height))); U[11] = ptr;
-    put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
-    put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
+    fill(st, (now - t0) / 1000, canvas.width, canvas.height, Math.max(0, Math.min(1, -r.top / Math.max(1, r.height))), ptr, reduce);
     device.queue.writeBuffer(ubuf, 0, U);
     var enc = device.createCommandEncoder();
     var pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
