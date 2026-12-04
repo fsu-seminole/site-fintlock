@@ -8,14 +8,14 @@
 
 | Feature | Where | State |
 | --- | --- | --- |
-| Freighter (original design: flat deck, deep faceted belly, towers, lit seam, keel glow) | `desert.js` WGSL block "a vast hauler"; timeline in `fill()` (130 s cycle, first arrival about 10 s after load) | Second design pass done after the owner called the first one "empty" and "thin". He wants it fuller, intimidating, mysterious. Not yet shown to him. |
-| Night patrol (two craft, searchlight shaft that ends in a pool of light on the middle dune layer) | `desert.js` WGSL block "night patrol" | Reworked for believable lighting. The pool has visible stripes from the `grainy` term; soften it. Not yet shown to him. |
+| Freighter (original design: one long, ring-banded monolithic hull with a blunt nose, stern collar, keel plate, lit hangar slit with a slow travelling pulse, nose beacon; heavy atmospheric haze for scale) | `desert.js` WGSL block "a vast hauler"; timeline in `fill()` (130 s cycle, first arrival about 10 s after load) | Third pass (4 Dec): the owner said the deck-and-towers version looked like the Titanic and asked for the scale and feel of a Heighliner without imitating it. Rendered at day, dusk and night; awaiting his approval. |
+| Night patrol (two craft, searchlight shaft that ends in a pool of light on the middle dune layer) | `desert.js` WGSL block "night patrol" | Reworked for believable lighting; the striping in the pool is gone (noise instead of a sine). |
 | Real moon (phase and position, moonlight on dunes) | `lunar()` in `site.js`; WGSL block "the moon" | Done |
 | Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen |
 
 **Open items**
 
-1. Show the owner the new freighter and searchlights (render with `_dev/render_hero.py`), iterate, and merge PR #20 only when he says so. He has asked every time to approve before anything goes live.
+1. Show the owner the new freighter (third pass) and searchlights (render with `_dev/render_hero.py`), iterate, and merge PR #20 only when he says so. He has asked every time to approve before anything goes live.
 2. Daytime scene is undecided. He declined a sand-sailer and long-legged creatures. Offered and unanswered: a wandering dust devil, or a sandstorm front on the horizon.
 3. Offered, not built: shooting stars; live Tampa wind driving the blowing sand.
 4. Nobody has yet watched `desert.js` on a real GPU; all checks were software-rendered stills. Ask the owner how it looks and performs in Chrome or Safari.
