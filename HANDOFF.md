@@ -13,6 +13,15 @@
 | Real moon (phase and position, moonlight on dunes) | `lunar()` in `site.js`; WGSL block "the moon" | Done |
 | Time scrubber (drag across hero, eases back on release, `[data-scrub]` label) | `site.js` inside the `Sky` module; `.scrub` and `.scrubbing` in `site.css` | Done; tested with a simulated mouse drag only, not on a touchscreen. On phones the "Rendered live" label now sits in the flow under the location line, so it no longer overlaps when that line wraps. |
 
+**On branch `claude/vibrant-sagan-qmcwiq` (4 Dec 2026), awaiting the owner's approval:**
+
+| Feature | Where | State |
+| --- | --- | --- |
+| Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm`, `wn` uniforms) | One pass every 80 s, visible 32 s (40%), first at about 30 s. Passes rotate: crest left to right, diagonally down the dune face toward the viewer, crest right to left, back up the face and away. On the diagonal its tail dips into the sand near the crest (the owner flagged a blocky cut-off; fixed). |
+| Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass. Coin toss per pass (seeded by the pass number): escapes off screen, or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
+
+Uniform buffer is now 68 floats (272 bytes).
+
 **Open items**
 
 1. Done: PR #20 merged on 4 Dec 2026 after the owner approved. Keep asking him to approve anything before it goes live.
@@ -22,7 +31,7 @@
 
 **Hard constraints from the owner**
 
-- Inspired by Dune, never a copy: no Heighliner, Sardaukar ships, sandworm (including any giant burrowing snake-like creature), or other designs, names or lettering from the books or films. All ships and creatures must be original designs.
+- Inspired by Dune, never a copy: no Heighliner, Sardaukar ships, sandworm, or other designs, names or lettering from the books or films. All ships and creatures must be original designs. (4 Dec 2026: the owner asked for a burrowing creature inspired by the sandworm; the burrower below is its original take: no round toothed maw, a row of blade-like back plates instead. He likes that they read a little like a stegosaurus.)
 - Keep it barebones and in the existing tile layout; dark mode is the default.
 - Never touch `gridless/` (unlisted test build, must stay unlinked and out of prerender rules).
 - README content rules still apply (no em dashes in site copy, no made-up stats).
@@ -34,7 +43,7 @@
 - `?sky=HH:MM` pins Tampa time; `?sky=cycle` plays a day per minute.
 - Headless Chrome composites WebGPU canvases as black, so screenshots of the page show nothing. `_dev/render_hero.py` works around it: it renders the real WGSL offscreen with `window.FLDesert.fill()` and pastes the frame into the hero. Usage: `python3 -m http.server 8765 &` then `python3 _dev/render_hero.py "14:00@60,04:30@95" [--mob]` (Tampa time @ seconds since load; the freighter holds station from about 40 to 90 s; patrols need night; the moon is currently a waning crescent, up before dawn). Needs Playwright and Chrome with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader`. Output goes to `/tmp/hero-*.png`.
 - When patching the shader by string search, anchor on full unique lines: the uniform struct comments repeat phrases such as "night patrol".
-- Uniform buffer is 56 floats (224 bytes); layout is the `U` struct at the top of the WGSL and `fill()` in `desert.js`. Keep them in step.
+- Uniform buffer is 68 floats (272 bytes); layout is the `U` struct at the top of the WGSL and `fill()` in `desert.js`. Keep them in step.
 
 ---
 
