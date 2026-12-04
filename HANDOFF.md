@@ -17,10 +17,10 @@
 
 | Feature | Where | State |
 | --- | --- | --- |
-| Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm`, `wn` uniforms) | One pass every 50 s, visible 20 s (40%), first at about 30 s (sped up from 80/32 s after the owner found it too slow). Passes rotate: crest left to right, diagonally down the dune face toward the viewer (path from hz+0.12 to hz+0.25, so it stays mostly in view), crest right to left, back up the face and away. On the diagonal its tail dips into the sand near the crest (the owner flagged a blocky cut-off; fixed). |
-| Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass; the bike leans with the slope of the sand under it. Coin toss per pass (seeded by the pass number): escapes because of a big head start (it is a little slower than the burrower, which closes the gap but runs out of screen), or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
+| Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm` uniform) | One pass every 40 s, visible 20 s (half the time), first at about 30 s, along the crest, alternating direction. A diagonal (down/up the dune face) variant was tried and removed at the owner's request on 4 Dec; don't bring it back. |
+| Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass; the bike leans with the slope of the sand. Coin toss per pass (seeded by the pass number): escapes because of a big head start (a little slower than the burrower, but runs out of screen first), or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
 
-Uniform buffer is now 68 floats (272 bytes).
+Uniform buffer is now 64 floats (256 bytes).
 
 **Open items**
 
@@ -43,7 +43,7 @@ Uniform buffer is now 68 floats (272 bytes).
 - `?sky=HH:MM` pins Tampa time; `?sky=cycle` plays a day per minute.
 - Headless Chrome composites WebGPU canvases as black, so screenshots of the page show nothing. `_dev/render_hero.py` works around it: it renders the real WGSL offscreen with `window.FLDesert.fill()` and pastes the frame into the hero. Usage: `python3 -m http.server 8765 &` then `python3 _dev/render_hero.py "14:00@60,04:30@95" [--mob]` (Tampa time @ seconds since load; the freighter holds station from about 40 to 90 s; patrols need night; the moon is currently a waning crescent, up before dawn). Needs Playwright and Chrome with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader`. Output goes to `/tmp/hero-*.png`.
 - When patching the shader by string search, anchor on full unique lines: the uniform struct comments repeat phrases such as "night patrol".
-- Uniform buffer is 68 floats (272 bytes); layout is the `U` struct at the top of the WGSL and `fill()` in `desert.js`. Keep them in step.
+- Uniform buffer is 64 floats (256 bytes); layout is the `U` struct at the top of the WGSL and `fill()` in `desert.js`. Keep them in step.
 
 ---
 

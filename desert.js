@@ -11,7 +11,7 @@
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
-  var U = new Float32Array(68);
+  var U = new Float32Array(64);
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
   function fill(st, t, w, h, scr, ptr, still) {
     var m = st.mobile;
@@ -31,31 +31,17 @@
     U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.14 : 0.19) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055; U[54] = 0; U[55] = 0;
-    // The burrower: one pass every 50 s, on screen for 20 of them (40%). Passes rotate: along the crest
-    // left to right, diagonally down the dune face toward us, along the crest right to left, then back up
-    // the face and away. Somewhere mid-pass its back plates rise clear of the sand for a few seconds.
-    var wx = 0, wa = 0, wd = 1, wb = 0, wy = 0, wk = 0, ws = 1, wm = 0, rx = 0, ra = 0, rb = 0, wx0;
+    // The burrower: one pass every 40 s, on screen for 20 of them (half the time), running along the crest
+    // of the middle dunes, alternating direction. Somewhere mid-pass its back plates rise clear of the sand.
+    var wx = 0, wa = 0, wd = 1, wb = 0, rx = 0, ra = 0, rb = 0, wx0;
     if (!still) {
-      var wt = t + 20, cyc = Math.floor(wt / 50), ph = wt % 50, asp = w / h, kind = cyc % 4;
+      var wt = t + 10, cyc = Math.floor(wt / 40), ph = wt % 40, asp = w / h;
       if (ph < 20) {
-        var p = ph / 20, x0, x1, xf, xn;
+        var p = ph / 20, x0 = -0.2, x1 = asp + 0.2;
         wa = Math.min(1, ph / 2, (20 - ph) / 2);
-        if (kind === 0 || kind === 2) {
-          wd = kind === 2 ? -1 : 1; x0 = -0.2; x1 = asp + 0.2;
-          wx0 = function (pp) { return wd > 0 ? x0 + (x1 - x0) * pp : x1 - (x1 - x0) * pp; };
-          wx = wx0(p);
-        } else {
-          // across the face: far end just under the middle crest, near end down among the front dunes
-          var yf = st.hz + 0.12 - scr * 0.06, yn = st.hz + 0.25 - scr * 0.12;
-          xf = asp * (m ? 0.2 : 0.4); xn = asp * (m ? 0.95 : 0.85);
-          var q = kind === 1 ? p : 1 - p;
-          wm = 1; wd = kind === 1 ? 1 : -1;
-          wx0 = function (pp) { return xf + (xn - xf) * (kind === 1 ? pp : 1 - pp); };
-          wx = wx0(p); wy = yf + (yn - yf) * q; wk = (yn - yf) / (xn - xf);
-          ws = 0.75 + 0.9 * q;
-          // ease the fade: it surfaces on the far slope and sinks out of sight behind the near dunes
-          wa = Math.min(1, ph / 2.5, (20 - ph) / 2.5);
-        }
+        wd = cyc % 2 ? -1 : 1;
+        wx0 = function (pp) { return wd > 0 ? x0 + (x1 - x0) * pp : x1 - (x1 - x0) * pp; };
+        wx = wx0(p);
         var rnd = function (n) { return (((Math.sin(cyc * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1; };
         var bc = 0.35 + 0.3 * rnd(0);
         // a rider on a dune bike races ahead of it, a little slower than it. A coin toss per pass: with a
@@ -64,15 +50,14 @@
         var caught = rnd(1) < 0.5, catchP = 0.62, g;
         if (caught) { bc = catchP + 0.02; g = p < catchP ? 0.16 * (1 - p / catchP) : 0; }
         else g = 0.55 - 0.2 * p;
-        rx = wx + g * wd * ws; ra = caught && p >= catchP ? 0 : wa;
+        rx = wx + g * wd; ra = caught && p >= catchP ? 0 : wa;
         if (caught) { var bz = (p - catchP) / 0.12; rb = bz > -0.1 && bz < 1 ? Math.sin(Math.max(bz, 0) * Math.PI) : 0; rx = p >= catchP ? wx0(catchP) : rx; }
         var bq = (p - bc) / 0.11;
         wb = Math.abs(bq) < 1 ? Math.pow(Math.cos(bq * Math.PI / 2), 2) : 0;
       }
     }
     U[56] = wx; U[57] = wa; U[58] = wd; U[59] = wb;
-    U[60] = wy; U[61] = wk; U[62] = ws; U[63] = wm;
-    U[64] = rx; U[65] = ra; U[66] = rb; U[67] = 0;
+    U[60] = rx; U[61] = ra; U[62] = rb; U[63] = 0;
     return U;
   }
   window.FLDesert = { fill: fill };
@@ -88,7 +73,6 @@ struct U {
   mn: vec4f,   // moon x, y, lit fraction (signed: + waxing), visibility
   ex: vec4f,   // night patrol, moon radius
   wm: vec4f,   // burrower head x (screen units), presence, direction (+1 right), breach
-  wn: vec4f,   // burrower path: head y, slope, size, mode (0 along the crest, 1 across the dune face)
   rd: vec4f,   // rider x, presence, sand burst where the rider was caught
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -132,7 +116,7 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
 
 // How far the burrower lifts the middle dunes at x: a swell ahead of the head, a long rolling trail behind it.
 fn wake(x: f32, t: f32) -> f32 {
-  if (u.wm.y < 0.001 || u.wn.w > 0.5) { return 0.0; }
+  if (u.wm.y < 0.001) { return 0.0; }
   let d = (u.wm.x - x) * u.wm.z;
   let front = exp(-d * d / 0.0004);
   let trail = exp(-max(d, 0.0) * 3.2) * (0.75 + 0.25 * sin(d * 38.0 - t * 2.2)) * smoothstep(-0.03, 0.02, d);
@@ -297,46 +281,31 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
 
   // the burrower: something long moving under the middle dunes. A row of blade-like plates along its back
   // cuts through the sand; now and then its back arches clear and the plates stand tall. Sand sprays off the head.
-  // It either runs along the crest, or cuts diagonally down the dune face toward us (or back up and away),
-  // growing as it comes closer and slipping behind the near dunes.
   if (u.wm.y > 0.001) {
-    let diag = u.wn.w > 0.5;
-    let S = u.wn.z;
-    let line = select(h2, u.wn.x + u.wn.y * (X - u.wm.x), diag);
-    // across the face, the tail dips back under the sand as its path nears the crest instead of being cut off
-    let onSand = select(1.0, smoothstep(h2 + 0.002, h2 + 0.045 * S, line), diag);
-    let d = (u.wm.x - X) * u.wm.z / S;
+    let line = h2;
+    let d = (u.wm.x - X) * u.wm.z;
     let br = u.wm.w;
     let span = 0.6;
     let s01 = clamp((d - 0.015) / span, 0.0, 1.0);
-    let inBody = step(0.015, d) * step(d, 0.015 + span) * step(0.001, onSand);
-    let arch = sin(s01 * 3.14159) * (0.006 + 0.045 * br) * u.wm.y * S * onSand;
+    let inBody = step(0.015, d) * step(d, 0.015 + span);
+    let arch = sin(s01 * 3.14159) * (0.006 + 0.045 * br) * u.wm.y;
     let back = line - arch;
     let day = smoothstep(-6.0, 10.0, u.c.y);
     let hide = mix(u.d2.rgb * 0.32, u.top.rgb * 0.5, 0.25) * (0.6 + 0.4 * day);
     let sandC = mix(u.d1.rgb, u.hor.rgb, 0.45) * (0.5 + 0.5 * day) + vec3f(0.03, 0.035, 0.05) * (1.0 - day);
-    // on the dune face, the furrow it leaves: a lit lip above its path, a shadow below, fading behind it
-    if (diag && y > h2) {
-      let tr = step(0.0, d) * exp(-d * 2.6) * onSand * u.wm.y;
-      let off = (y - line) / S;
-      let lip = smoothstep(-0.009, -0.003, off) * smoothstep(0.002, -0.002, off);
-      let shadow = smoothstep(-0.001, 0.003, off) * smoothstep(0.016, 0.006, off);
-      c = mix(c, sandC * (1.0 + 0.4 * u.b.w), lip * tr * 0.55);
-      c *= 1.0 - shadow * tr * 0.35;
-    }
     // the back itself, banded, only where it has broken the surface
     let ring = 0.75 + 0.25 * smoothstep(0.1, 0.0, abs(fract(d * 55.0) - 0.5) - 0.38);
     let bodyM = inBody * smoothstep(back - 0.0015, back + 0.0015, y) * step(y, line + 0.002) * smoothstep(0.0005, 0.003, arch);
     var bc = hide * ring;
-    bc += u.sun.rgb * 0.25 * smoothstep(back + 0.006 * S, back, y) * (0.3 + 0.7 * u.b.w);
-    bc += vec3f(0.1, 0.12, 0.18) * smoothstep(back + 0.004 * S, back, y) * (1.0 - day);
+    bc += u.sun.rgb * 0.25 * smoothstep(back + 0.006, back, y) * (0.3 + 0.7 * u.b.w);
+    bc += vec3f(0.1, 0.12, 0.18) * smoothstep(back + 0.004, back, y) * (1.0 - day);
     c = mix(c, bc, bodyM);
     // plates: tall swept-back blades, tallest mid-body, lit along their leading edges
     let pk = d * 17.0;
     let pi = floor(pk);
     let pf = fract(pk);
     let ps = clamp((pi / 17.0 - 0.015) / span, 0.0, 1.0);
-    let ph = (0.017 + 0.03 * br) * S * (0.7 + 0.3 * step(0.5, fract(pi * 0.5)) + 0.15 * hash(vec2f(pi, 4.0))) * sin(ps * 3.14159) * u.wm.y * step(1.0, pi) * step(pi / 17.0, 0.015 + span) * onSand;
+    let ph = (0.017 + 0.03 * br) * (0.7 + 0.3 * step(0.5, fract(pi * 0.5)) + 0.15 * hash(vec2f(pi, 4.0))) * sin(ps * 3.14159) * u.wm.y * step(1.0, pi) * step(pi / 17.0, 0.015 + span);
     let rise = (back - y) / max(ph, 0.0001);
     let edge = 0.55 - 0.5 * rise;
     let plateM = step(0.0, rise) * step(rise, 1.0) * smoothstep(edge + 0.04, edge - 0.04, pf) * smoothstep(0.0, 0.06, pf) * step(0.0005, ph);
@@ -346,22 +315,21 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     pc += vec3f(0.16, 0.19, 0.27) * smoothstep(0.15, 0.0, pf) * (1.0 - day) * (0.5 + 0.5 * u.mn.w);
     c = mix(c, pc, plateM);
     // sand thrown up ahead of the head and pouring off the back
-    let hq = vec2f(d * 5.0, (line - y) * 22.0 / S);
-    let plume = exp(-dot(hq, hq) * 0.9) * smoothstep(0.35, 0.8, fbm(vec2f(X * 60.0 + t * 3.0 * u.wm.z, y * 70.0 + t * 2.5))) * onSand;
-    let pour = inBody * exp(-abs(y - back) * 400.0 / S) * step(back - 0.002, y) * step(y, line) * smoothstep(0.55, 0.85, fbm(vec2f(X * 90.0, y * 160.0 - t * 6.0))) * smoothstep(0.003, 0.01, arch);
+    let hq = vec2f(d * 5.0, (line - y) * 22.0);
+    let plume = exp(-dot(hq, hq) * 0.9) * smoothstep(0.35, 0.8, fbm(vec2f(X * 60.0 + t * 3.0 * u.wm.z, y * 70.0 + t * 2.5)));
+    let pour = inBody * exp(-abs(y - back) * 400.0) * step(back - 0.002, y) * step(y, line) * smoothstep(0.55, 0.85, fbm(vec2f(X * 90.0, y * 160.0 - t * 6.0))) * smoothstep(0.003, 0.01, arch);
     c = mix(c, sandC, clamp((plume * 0.85 + pour * 0.45) * step(y, line + 0.004), 0.0, 1.0) * u.wm.y);
 
     // the rider: a small figure crouched on a dune bike, kicking up a rooster tail of sand
     let gx = u.rd.x;
-    let gy = select(dune(gx + o2, b2, 0.11, 0.6, 7.0) - wake(gx, t), u.wn.x + u.wn.y * (gx - u.wm.x), diag);
-    let gOn = select(1.0, smoothstep(dune(gx + o2, b2, 0.11, 0.6, 7.0) - 0.004, dune(gx + o2, b2, 0.11, 0.6, 7.0) + 0.002, gy), diag);
+    let gy = dune(gx + o2, b2, 0.11, 0.6, 7.0) - wake(gx, t);
     if (u.rd.y > 0.001) {
-      let rs = 0.0105 * S;
-      // lean with the ground: on the crest follow the dune's slope at the rider, across the face the path
+      let rs = 0.0105;
+      // lean with the ground: follow the dune's slope under the bike
       let ge = 0.004;
-      let gsl = select((dune(gx + ge + o2, b2, 0.11, 0.6, 7.0) - wake(gx + ge, t) - dune(gx - ge + o2, b2, 0.11, 0.6, 7.0) + wake(gx - ge, t)) / (2.0 * ge), u.wn.y, diag);
+      let gsl = (dune(gx + ge + o2, b2, 0.11, 0.6, 7.0) - wake(gx + ge, t) - dune(gx - ge + o2, b2, 0.11, 0.6, 7.0) + wake(gx - ge, t)) / (2.0 * ge);
       let fw = normalize(vec2f(1.0, clamp(gsl, -1.2, 1.2) * u.wm.z));
-      let w0 = vec2f((X - gx) * u.wm.z, y - gy + 0.0015 * S * abs(sin(t * 17.0)));
+      let w0 = vec2f((X - gx) * u.wm.z, y - gy + 0.0015 * abs(sin(t * 17.0)));
       let q = vec2f(dot(w0, fw), fw.x * w0.y - fw.y * w0.x) / rs;
       var fig = min(length(q - vec2f(-0.75, -0.32)) - 0.32, length(q - vec2f(0.8, -0.3)) - 0.3);
       fig = min(fig, bx(q, vec2f(0.0, -0.68), vec2f(0.85, 0.16)));
@@ -370,21 +338,21 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let hh = clamp(dot(q - ta, tb - ta) / dot(tb - ta, tb - ta), 0.0, 1.0);
       fig = min(fig, length(q - ta - (tb - ta) * hh) - 0.2);
       fig = min(fig, length(q - vec2f(0.42, -1.7)) - 0.22);
-      let figM = smoothstep(0.12, 0.0, fig) * u.rd.y * gOn;
+      let figM = smoothstep(0.12, 0.0, fig) * u.rd.y;
       c = mix(c, hide * 0.7 + vec3f(0.04, 0.045, 0.06) * (1.0 - day), figM);
       // headlight after dark
       let hl = q - vec2f(1.0, -0.75);
-      c += vec3f(1.0, 0.92, 0.75) * exp(-dot(hl, hl) * 6.0) * (1.0 - day) * u.rd.y * gOn;
+      c += vec3f(1.0, 0.92, 0.75) * exp(-dot(hl, hl) * 6.0) * (1.0 - day) * u.rd.y;
       // rooster tail
       let tq = vec2f(q.x + 1.2, q.y + 0.6 + q.x * 0.35);
       let tail = exp(-max(-tq.x, 0.0) * 0.35) * step(tq.x, 0.0) * exp(-tq.y * tq.y / (0.3 + 0.12 * abs(tq.x)));
-      c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * u.rd.y * gOn);
+      c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * u.rd.y);
     }
     // where the rider was caught: a column of sand thrown high, settling slowly
     if (u.rd.z > 0.001) {
-      let bq2 = vec2f((X - gx) * 13.0 / (S * (1.0 + (gy - y) * 12.0)), (gy - y) * 11.0 / S - u.rd.z * 0.45);
+      let bq2 = vec2f((X - gx) * 13.0 / (1.0 + (gy - y) * 12.0), (gy - y) * 11.0 - u.rd.z * 0.45);
       let burst = exp(-dot(bq2, bq2) * 1.2) * smoothstep(0.3, 0.7, fbm(vec2f(X * 50.0, y * 50.0 + t * 2.0)));
-      c = mix(c, sandC, clamp(burst * 1.2 * u.rd.z * gOn * step(y, gy + 0.004), 0.0, 1.0));
+      c = mix(c, sandC, clamp(burst * 1.2 * u.rd.z * step(y, gy + 0.004), 0.0, 1.0));
     }
   }
   let h3 = dune(X + o3, b3, 0.15, 0.42, 13.0);
@@ -475,7 +443,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       primitive: { topology: "triangle-list" }
     });
   } catch (e) { console.warn("Fintlock desert pipeline:", e); return; }
-  var ubuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  var ubuf = device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   var bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
 
   // Size: device pixels, capped, and scaled down if this machine can't keep up.
