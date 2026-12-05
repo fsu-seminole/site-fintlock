@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Gridless frame-rate test</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0d10;color:#e8eaed;font:15px/1.4 system-ui,sans-serif;overflow:hidden}
+#g{position:fixed;inset:0;width:100%;height:100%;border:0}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:rgba(0,0,0,.78);z-index:5;display:flex;gap:16px;align-items:center}
+#bar b{font-variant-numeric:tabular-nums}
+#prog{flex:1;height:6px;background:#2a2e35;border-radius:3px;overflow:hidden}#prog i{display:block;height:100%;width:0;background:#ff5a36}
+#res{position:fixed;inset:0;z-index:9;background:#0b0d10;display:none;align-items:center;justify-content:center}
+#card{max-width:640px;padding:28px}h1{font-size:26px;margin:0 0 10px}table{border-collapse:collapse;margin:14px 0}td,th{padding:5px 14px 5px 0;text-align:left;font-variant-numeric:tabular-nums}
+button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a36;color:#fff;cursor:pointer}textarea{width:100%;height:120px;background:#14171c;color:#9aa3ad;border:1px solid #2a2e35;margin-top:12px;font:12px monospace}
+</style></head><body>
+<iframe id="g" allow="fullscreen"></iframe>
+<div id="bar"><span id="msg">Starting…</span><div id="prog"><i></i></div><span>Keep this tab on screen. Don't touch anything.</span></div>
+<div id="res"><div id="card"></div></div>
+<script>
+// One-click A/B/A/B frame-rate test (HANDBOOK §3): same spot, pinned time, nodyn, settle, median of 8 readings.
+// bench.html?t=<token>&spot=<spot>&settle=<s>   e.g. bench.html?t=roadmerge
+const Q = new URLSearchParams(location.search), TOK = (Q.get('t') || 'roadmerge').replace(/[^a-z0-9-]/gi, ''), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
+const SETTLE = +(Q.get('settle') || 45), N = 8, GAP = 1250, ROUNDS = 2;
+const base = `#drive-atlas-${SPOT}-tod14-nodyn-stats`, runs = []; for (let i = 0; i < ROUNDS; i++) runs.push(['A', base], ['B', base + '-' + TOK]);
+const g = document.getElementById('g'), msg = document.getElementById('msg'), bar = document.querySelector('#prog i');
+const total = runs.length * (SETTLE + N * GAP / 1000 + 12); let t0 = performance.now();
+setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total) + '%'; }, 500);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), med = (a) => { a = [...a].sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : NaN; };
+const perf = () => { try { const e = g.contentDocument && g.contentDocument.getElementById('dhPerf'); return e ? e.innerText : ''; } catch (e) { return ''; } };
+const parse = (s) => { const f = /(\d+) fps/.exec(s), m = /frame ([\d.]+) ms/.exec(s), gp = /GPU ([\d.]+) ms/.exec(s), d = /(\d+) draws/.exec(s); return f ? { fps: +f[1], frame: m ? +m[1] : NaN, gpu: gp ? +gp[1] : NaN, draws: d ? +d[1] : NaN, gl: /WebGL2/.test(s), tier: (/· (low|medium|high) \(/.exec(s) || [])[1] || '?' } : null; };
+async function one(label, hash, i) {
+  g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + hash;
+  msg.textContent = `Test ${i + 1} of ${runs.length}: loading…`;
+  const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) throw new Error('The game did not load (test ' + (i + 1) + ').'); await sleep(500); }
+  for (let s = SETTLE; s > 0; s--) { msg.textContent = `Test ${i + 1} of ${runs.length}: settling, ${s} s`; await sleep(1000); }
+  const rs = []; for (let k = 0; k < N; k++) { msg.textContent = `Test ${i + 1} of ${runs.length}: measuring ${k + 1}/${N}`; const p = parse(perf()); if (p) rs.push(p); await sleep(GAP); }
+  const errs = (() => { try { return (g.contentWindow.__errs || []).length; } catch (e) { return 0; } })();
+  return { label, fps: med(rs.map((r) => r.fps)), frame: med(rs.map((r) => r.frame)), gpu: med(rs.map((r) => r.gpu)), draws: med(rs.map((r) => r.draws)), gl: rs[0] && rs[0].gl, tier: rs[0] && rs[0].tier, errs, hidden: document.hidden };
+}
+(async () => {
+  const out = []; let fail = '';
+  try { for (let i = 0; i < runs.length; i++) out.push(await one(runs[i][0], runs[i][1], i)); } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const A = out.filter((r) => r.label === 'A'), B = out.filter((r) => r.label === 'B'), av = (a, k) => a.reduce((s, r) => s + r[k], 0) / Math.max(1, a.length);
+  const dF = av(B, 'fps') - av(A, 'fps'), dM = av(B, 'frame') - av(A, 'frame'), noise = Math.max(A.length > 1 ? Math.abs(A[0].fps - A[1].fps) : 0, B.length > 1 ? Math.abs(B[0].fps - B[1].fps) : 0);
+  let verdict = fail ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Not valid: the tab was hidden' : B.some((r) => r.errs > A[0].errs) ? 'The new version showed errors' : Math.abs(dF) <= Math.max(1, noise) && Math.abs(dM) < 0.3 ? 'No real difference' : dF > 0 || (dF === 0 && dM < 0) ? 'New version is faster' : 'New version is slower';
+  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${r.label === 'A' ? 'normal' : TOK}: ${r.fps} fps, frame ${r.frame} ms, GPU ${r.gpu} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + `\nresult: ${verdict} (${dF >= 0 ? '+' : ''}${dF.toFixed(1)} fps, ${dM >= 0 ? '+' : ''}${dM.toFixed(2)} ms)${fail ? '\n' + fail : ''}\n${navigator.userAgent}`;
+  document.getElementById('card').innerHTML = `<h1>${verdict}</h1><div>${fail || `Normal: <b>${av(A, 'fps').toFixed(1)} fps</b> · With <code>${TOK}</code>: <b>${av(B, 'fps').toFixed(1)} fps</b>`}</div>
+  <table><tr><th>Run</th><th>fps</th><th>frame ms</th><th>draws</th></tr>${out.map((r) => `<tr><td>${r.label === 'A' ? 'Normal' : TOK}</td><td>${r.fps}</td><td>${r.frame}</td><td>${r.draws}</td></tr>`).join('')}</table>
+  <button id="cp">Copy result</button> <span id="ok"></span><textarea id="ta" readonly></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+})();
+</script></body></html>
