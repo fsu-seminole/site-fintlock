@@ -103,6 +103,59 @@
   html.nsp #loadFail button.pri { background: var(--accent); color: #fff; }
   html.nsp #loadFail .cap { display: inline-flex; align-items: center; justify-content: center; min-width: calc(22px * var(--k)); height: calc(22px * var(--k)); padding: 0 calc(6px * var(--k)); border-radius: var(--r-s); background: rgba(0, 0, 0, .22); font: 600 var(--t-xs)/1 var(--font); }
   html.nsp body.loadfail #err { top: auto; bottom: 16px; max-height: 40%; }
+  /* Loading screen 2 (6 Dec; '-splash1' = the screen above, '-oldsplash' = the one before). Same idea: the car drives
+     the bar. html.sp2 swaps #splash's content for the #sp2 template (below #splash). Everything that moves is a CSS
+     transform or opacity on its own small layer (compositor; nothing repaints per frame, no filters, no JS per
+     frame), and all of it stays inside the bar-and-car strip: the compositor redraws the union of what moved, so
+     one full-width or rotated car-sized layer made each frame cost 100x more (traced on SwiftShader; no body bob for
+     the same reason). The bar eases between real steps
+     and never goes back; .wa/.wb restart (per real step) one gloss sweep into the car along the fill and a pulse of the front
+     light that shows only after 1.6 s without a step (an honest 'still working'); between steps only the wheels move. Room for the planned
+     first page ("Drive now" / "Create account"): the block sits a little above centre so a row of two buttons can go
+     after .gx inside .gm without moving the car; loading keeps running behind it. */
+  html.sp2 #splash { --cw: min(calc(276px * var(--k)), 42vw); --ch: calc(var(--cw) * .31); --bh: calc(4px * var(--k)); --ease2: cubic-bezier(.25, .75, .3, 1);
+    background: radial-gradient(60% 42% at 50% 54%, #1b1d22 0%, #101115 48%, #07080a 100%); transition: opacity .28s cubic-bezier(.4, 0, 1, 1) .06s; overflow: hidden; }
+  @media (min-width: 2400px) and (min-height: 1300px) { html.sp2 #splash { --k: 1.35; } }
+  @media (min-width: 3400px) and (min-height: 1900px) { html.sp2 #splash { --k: 1.9; } }
+  html.sp2 #splash .gm { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); width: min(calc(1040px * var(--k)), 88vw); }
+  html.sp2 #splash .gw { height: calc(var(--t-xxl) * .95); font: 700 var(--t-xxl)/.95 var(--font-fig); letter-spacing: -.035em; white-space: nowrap; color: var(--ink); }
+  html.sp2 #splash .gt { position: relative; height: calc(var(--ch) + var(--bh)); margin-top: calc(26px * var(--k)); container-type: inline-size; }
+  html.sp2 #splash .gt::before { content: ''; position: absolute; left: -50vw; right: -50vw; top: calc(100% - var(--bh) / 2); height: calc(var(--ch) * 1.4);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 10%, rgba(255, 255, 255, .07) 35%, rgba(255, 255, 255, .07) 65%, rgba(255, 255, 255, 0) 90%) 0 0 / 100% 1px no-repeat, radial-gradient(40% 100% at 50% 0, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0)); }
+  html.sp2 #splash .gb { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bh); border-radius: var(--bh); overflow: hidden;
+    background: linear-gradient(#030304, #0d0e11); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .07); }
+  html.sp2 #splash .gf { will-change: transform; position: absolute; inset: 0; width: 100% !important; border-radius: var(--bh);
+    background: linear-gradient(rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 55%), linear-gradient(90deg, rgba(150, 20, 16, 0), rgba(190, 34, 22, .7) 30%, #ff4a1c 78%, #ff8a4a 96%, #ffe2c8);
+    transform: translateX(calc(var(--p, 0) * (100cqw - var(--cw)) + var(--cw) * .2 - 100cqw)); transition: transform .9s var(--ease2); }
+  html.sp2 #splash .gs { position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--cw) * .5); opacity: 0;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .85), rgba(255, 255, 255, 0)); }
+  html.sp2 #splash.wa .gs { animation: g2sa 1.3s cubic-bezier(.45, 0, .3, 1); }
+  html.sp2 #splash.wb .gs { animation: g2sb 1.3s cubic-bezier(.45, 0, .3, 1); }
+  html.sp2 #splash .gc .gq { left: 93%; top: 34%; width: 26%; height: 30%; opacity: 0; }
+  html.sp2 #splash .gq b { position: absolute; inset: 0; background: radial-gradient(50% 50% at 30% 50%, rgba(240, 246, 255, .5), rgba(240, 246, 255, 0)); animation: g2pl 1.4s ease-in-out 1.6s infinite; }
+  html.sp2 #splash.wa .gq { animation: g2wa .5s 1.6s both; }
+  html.sp2 #splash.wb .gq { animation: g2wb .5s 1.6s both; }
+  html.sp2 #splash .gc { will-change: transform; position: absolute; left: 0; bottom: calc(var(--bh) - var(--ch) * .0323); width: var(--cw); height: var(--ch);
+    transform: translateX(calc(var(--p, 0) * (100cqw - var(--cw)))); transition: transform .9s var(--ease2); }
+  html.sp2 #splash .gc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  html.sp2 #splash .gc .w1, html.sp2 #splash .gc .w2 { inset: auto; left: 73.75%; top: 56.45%; width: 10.5%; height: 33.87%; animation: g2spin .4555s linear infinite; }
+  html.sp2 #splash .gc .w2 { left: 14.75%; }
+  html.sp2 #splash .gc i { position: absolute; pointer-events: none; }
+  html.sp2 #splash .gc .ts { right: 99%; top: 41.5%; width: min(var(--cw) * 1.6, var(--p, 0) * (100cqw - var(--cw))); height: max(1.5px, calc(var(--ch) * .022)); border-radius: 2px; background: linear-gradient(90deg, rgba(255, 40, 30, 0), rgba(255, 52, 36, .9)); }
+  html.sp2 #splash .gc .lg { left: 8%; bottom: calc(var(--ch) * .0323 - var(--bh) * 2.5); width: 24%; height: calc(var(--bh) * 6); background: radial-gradient(50% 50% at 50% 50%, rgba(255, 170, 120, .55), rgba(255, 90, 31, 0)); }
+  html.sp2 #splash .gx { display: flex; justify-content: space-between; align-items: baseline; height: calc(var(--t-s) * 1.3); margin-top: calc(16px * var(--k)); font: 500 var(--t-s)/1.3 var(--font); color: var(--ink-2); }
+  html.sp2 #splash .gp { font: 600 var(--t-m)/1.3 var(--font-fig); color: var(--ink); }
+  html.sp2 #splash.out .gc { transform: translateX(calc(100cqw + 60vw)); transition: transform .42s cubic-bezier(.55, 0, .85, .3); }
+  html.sp2 #splash.out .gf { transform: none; transition: transform .3s var(--ease2); }
+  @keyframes g2spin { to { transform: rotate(360deg); } }
+  @keyframes g2sa { from { transform: translateX(calc(var(--cw) * -2.2)); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+  @keyframes g2sb { from { transform: translateX(calc(var(--cw) * -2.2)); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+  @keyframes g2pl { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+  @keyframes g2wa { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes g2wb { from { opacity: 0; } to { opacity: 1; } }
+  html.sp2 body.loadfail #splash * { animation-play-state: paused !important; }
+  html.sp2 body.loadfail #splash .gt { opacity: .5; }
+  @media (prefers-reduced-motion: reduce) { html.sp2 #splash *, html.sp2 #splash.out * { animation: none !important; transition: none !important; } }
   #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 14px; }
   /* Interface tokens (docs/ui-mock/tokens.css, owner's choices of 4 Dec). Scoped to .gh, the driving HUD root (js/hud.js),
      so the Car Lab, loading screen, menu and map keep their own values until they are moved over ('-hudold': not used). */
@@ -157,7 +210,7 @@
     // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
     if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=c5d58490ab']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=fca55178c9']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -198,9 +251,48 @@
 </script>
 </head>
 <body>
-<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) document.documentElement.classList.add('nsp'); if (t.indexOf('faintroad') >= 0) document.documentElement.classList.add('rd8'); })();</script>
+<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) { document.documentElement.classList.add('nsp'); if (t.indexOf('splash1') < 0) document.documentElement.classList.add('sp2'); } if (t.indexOf('faintroad') >= 0) document.documentElement.classList.add('rd8'); })();</script>
 <div id="splash"><div class="mid"><div class="t">Gridless</div><div class="track" aria-hidden="true"><div class="road"></div><div class="lane"><div class="trail" id="splashBar"><i></i><i></i><i></i></div></div><div class="car"><svg width="114.7" height="31.7" viewBox="0 0 114.7 31.7" style="left:0;top:0"><path d="M0 12.5L1.4 10.1L6.5 8.8L14.2 8.3L21.4 7.7L28.6 6L35.8 3.7L43 1.8L49 1.2L55 2L61 5.4L65.8 8.8L69.4 10.8L72.2 11.7L81.4 12.5L91 13.2L100.6 14L107.8 14.9L111.4 16L113.3 17L114.7 19.2L114.7 23L113.3 25.9L110.2 28.1L103 29L20.2 28.8L15.4 28.1L10.6 26.2L5.8 24.2L2.2 22.8L0.7 20.9L0 18.2Z" fill="#ece9e4"/><path d="M20.2 9.2L22.1 9L24 8.5L25.9 8.1L27.8 7.6L29.8 7.1L31.7 6.5L33.6 5.8L35.5 5.2L37.4 4.7L39.4 4.2L41.3 3.7L43.2 3.3L45.1 3.1L47 2.9L49 2.7L50.9 2.9L52.8 3.2L54.7 3.4L56.6 4.4L58.6 5.5L60.5 6.6L62.4 7.8L64.3 9.2L66.2 10.5L66.2 11L64.3 9.8L62.4 9.7L60.5 9.6L58.6 9.4L56.6 9.3L54.7 9.2L52.8 9.1L50.9 9L49 8.9L47 8.8L45.1 8.7L43.2 8.7L41.3 8.5L39.4 8.4L37.4 8.3L35.5 8.2L33.6 8.1L31.7 8L29.8 7.9L27.8 8.1L25.9 8.5L24 9L22.1 9.4L20.2 9.7Z" fill="#1d232b"/><rect x="0.4" y="12.7" width="3" height="2.6" rx="1.2" fill="#FF3B2F"/><rect x="110.9" y="15.8" width="3.6" height="2" rx="1" fill="#FFE9B8"/></svg><svg class="wh" style="left:83.9px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg><svg class="wh" style="left:16.7px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg></div></div><div class="meta"><span id="splashMsg" aria-live="polite">Starting</span><span class="pct" id="splashPct">0%</span></div></div></div>
-<script>window.__splash = function (p) { var s = document.getElementById('splash'); if (s) s.style.setProperty('--p', p.toFixed(4)); var e = document.getElementById('splashPct'); if (e) e.textContent = Math.round(p * 100) + '%'; };</script>
+<template id="sp2"><div class="gm"><div class="gw">Gridless</div><div class="gt" aria-hidden="true"><div class="gb"><div class="gf" id="splashBar"><b class="gs"></b></div></div><div class="gc"><i class="ts"></i><i class="lg"></i><i class="gq"><b></b></i>
+<svg viewBox="0 0 400 124"><defs>
+<path id="g2b" d="M16 106C9 104 6 99 5 92L4 78C4 66 5 58 9 52C11 50 13 49 16 48.6C26 47.5 36 46 48 42.5C70 30 105 13 150 8C170 6 188 6 200 9C220 17 240 30 258 39C290 42 340 46 372 51C386 54 394 57 397 62C399 68 399 80 398 88C397 96 394 102 388 106L349 106A36 36 0 1 0 283 106L113 106A36 36 0 1 0 47 106Z"/>
+<path id="g2g" d="M252 41L199 13C185 11.5 165 11.5 150 12.5C120 14 92 25 72 38C130 39 200 40 252 41Z"/>
+<clipPath id="g2c"><use href="#g2b"/></clipPath><clipPath id="g2d"><use href="#g2g"/></clipPath>
+<linearGradient id="g2p" x1="0" y1="0" x2="0" y2="124" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#eceff2"/><stop offset=".28" stop-color="#b2b8c0"/><stop offset=".36" stop-color="#fbfcfd"/><stop offset=".41" stop-color="#a1a8b1"/><stop offset=".52" stop-color="#5d646d"/><stop offset=".68" stop-color="#7d848d"/><stop offset=".77" stop-color="#9ca3ab"/><stop offset=".83" stop-color="#3a3f45"/></linearGradient>
+<linearGradient id="g2q" x1="0" y1="10" x2="0" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4a5563"/><stop offset=".45" stop-color="#1b2028"/><stop offset="1" stop-color="#0b0d11"/></linearGradient>
+<linearGradient id="g2r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="g2h"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2s"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2t"><stop offset="0" stop-color="#ff3a2a" stop-opacity=".7"/><stop offset="1" stop-color="#ff3a2a" stop-opacity="0"/></radialGradient>
+<linearGradient id="g2l"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".4" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="g2f"><stop offset="0" stop-color="#eef4ff" stop-opacity=".75"/><stop offset="1" stop-color="#eef4ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="g2y" x1="0" y1="-29" x2="0" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a3f46"/><stop offset=".5" stop-color="#16181c"/><stop offset="1" stop-color="#0c0d10"/></linearGradient>
+<g id="g2k"><path d="M-3.4-19L-.5-19L-.9-5.6L-2-5.2Z"/><path d="M3.4-19L.5-19L.9-5.6L2-5.2Z"/></g>
+<g id="g2w"><circle r="20.2" fill="none" stroke="#dfe3e8" stroke-width="1.5"/><circle r="18.9" fill="none" stroke="#4d535b" stroke-width=".9"/><g fill="#c7ccd3"><use href="#g2k"/><use href="#g2k" transform="rotate(72)"/><use href="#g2k" transform="rotate(144)"/><use href="#g2k" transform="rotate(216)"/><use href="#g2k" transform="rotate(288)"/></g><circle r="5.4" fill="#aeb4bc"/><circle r="2.6" fill="#24282d"/></g>
+<g id="g2a"><path d="M-32.7 15A36 36 0 1 1 32.7 15Z" fill="#060708"/><circle r="25" fill="none" stroke="url(#g2y)" stroke-width="8"/><circle r="27.6" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width=".7"/><circle r="17" fill="#3c4148"/><circle r="8" fill="#22262b"/><path d="M-17.4-6.3A18.5 18.5 0 0 1-6.3-17.4L-3.9-10.8A11.5 11.5 0 0 0-10.8-3.9Z" fill="#d0461b"/></g>
+<linearGradient id="g2v" x1="0" y1="127" x2="0" y2="160" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="g2m" maskUnits="userSpaceOnUse" x="-20" y="127" width="440" height="40"><rect x="-20" y="127" width="440" height="40" fill="url(#g2v)"/></mask>
+</defs>
+<g mask="url(#g2m)"><g transform="matrix(1 0 0 -1 0 254)"><use href="#g2b" fill="url(#g2p)"/><use href="#g2a" x="80" y="91"/><use href="#g2a" x="316" y="91"/><use href="#g2w" x="80" y="91"/><use href="#g2w" x="316" y="91"/></g></g>
+<ellipse cx="200" cy="120" rx="198" ry="5.5" fill="url(#g2s)"/><ellipse cx="80" cy="120" rx="30" ry="2.4" fill="url(#g2s)"/><ellipse cx="316" cy="120" rx="30" ry="2.4" fill="url(#g2s)"/>
+<use href="#g2a" x="80" y="91"/><use href="#g2a" x="316" y="91"/></svg>
+<svg class="w2" viewBox="-21 -21 42 42"><use href="#g2w"/></svg><svg class="w1" viewBox="-21 -21 42 42"><use href="#g2w"/></svg>
+<svg class="bd" viewBox="0 0 400 124"><use href="#g2b" fill="url(#g2p)"/>
+<g clip-path="url(#g2c)"><ellipse cx="66" cy="60" rx="62" ry="13" fill="url(#g2h)"/><ellipse cx="330" cy="60" rx="50" ry="9" fill="url(#g2h)" opacity=".7"/>
+<path d="M8 51C60 46.5 160 45.5 250 47C310 48 360 52 394 60" fill="none" stroke="#fff" stroke-width="1.1" stroke-opacity=".85"/><path d="M50 86C150 83 250 83 352 88" fill="none" stroke="#fff" stroke-width=".8" stroke-opacity=".18"/>
+<rect x="100" y="99" width="200" height="8" fill="#16191d"/><path d="M113 99.5H283" stroke="#fff" stroke-opacity=".14" stroke-width=".7"/>
+<path d="M372 92C384 92 395 93 399 90L397 99C395 103 392 105 388 107L364 107Z" fill="#121418"/><path d="M2 86C12 88 24 89 36 89C42 89 46 92 47 99L48 107L10 107Z" fill="#1b1e23"/><path d="M2 95C14 98 30 99 46 99L48 107L10 107Z" fill="#101215"/><path d="M5 79C14 80.5 24 81 34 81" stroke="#fff" stroke-opacity=".2" stroke-width=".7" fill="none"/>
+<g fill="none" stroke="#1e2227" stroke-width=".8"><path d="M258 43C266 60 270 80 268 104"/><path d="M168 41C168 60 170 85 172 104"/><path d="M98 39C106 52 117 64 120 78L119 104"/></g>
+<rect x="224" y="52.5" width="15" height="1.8" rx=".9" fill="#2a2e34"/><rect x="138" y="51.5" width="15" height="1.8" rx=".9" fill="#2a2e34"/></g>
+<path d="M150 9.2C112 13.5 78 29 52 42.4L58 42.5C82 31.5 114 16 151 12.6Z" fill="url(#g2q)"/><use href="#g2g" fill="url(#g2q)"/>
+<g clip-path="url(#g2d)"><rect x="190" y="18" width="10" height="16" rx="3" fill="#2a3039"/><rect x="118" y="21" width="9" height="15" rx="3" fill="#252a32"/><path d="M168 8L200 8L160 44L128 44Z" fill="url(#g2r)"/><path d="M110 8L124 8L90 44L76 44Z" fill="url(#g2r)" opacity=".6"/></g>
+<path d="M163 11.5L169 11.5L172 40.7L166 40.5Z" fill="#0b0c0f"/><path d="M99 21L102.5 20L99.5 39L96 38.8Z" fill="#0b0c0f"/>
+<use href="#g2g" fill="none" stroke="#dde2e8" stroke-opacity=".55" stroke-width=".9"/>
+<path d="M240 41L251 36C257 35 259 38 257 42L246 44Z" fill="#2b3036"/>
+<path d="M46 42C70 30 105 13 150 8C170 6 188 6 200 9C220 17 240 30 258 39" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/>
+<ellipse cx="6" cy="52.5" rx="24" ry="7" fill="url(#g2t)"/><path d="M4 53.5L21 51.5" stroke="#ff3a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M4.5 53.3L20 51.6" stroke="#ffb3a6" stroke-width=".6" stroke-linecap="round"/>
+<ellipse cx="396" cy="61" rx="16" ry="5" fill="url(#g2f)"/><path d="M372 61.4H436" stroke="url(#g2l)" stroke-width=".9"/><path d="M377 56.5L396.5 61.5" stroke="#f4f8ff" stroke-width="1.8" stroke-linecap="round"/><path d="M380 57.4L396 61.4" stroke="#fff" stroke-width=".6" stroke-linecap="round"/></svg>
+</div></div><div class="gx"><span id="splashMsg" aria-live="polite">Starting</span><span class="gp" id="splashPct">0%</span></div></div></template>
+<script>(function () { var s = document.getElementById('splash'), t = document.getElementById('sp2'); if (s && t && document.documentElement.classList.contains('sp2')) { s.replaceChildren(t.content.cloneNode(true)); s.className = 'wa'; s._p = 0; } })();</script>
+<script>window.__splash = function (p) { var s = document.getElementById('splash'); if (s && s._p !== undefined) { p = Math.max(p, s._p); if (p > s._p + 1e-3) { s.classList.toggle('wa'); s.classList.toggle('wb'); } s._p = p; } if (s) s.style.setProperty('--p', p.toFixed(4)); var e = document.getElementById('splashPct'); if (e) e.textContent = Math.round(p * 100) + '%'; };</script>
 <canvas id="c" aria-label="3D car showroom"></canvas>
 <div id="loading">Building the car…</div>
 <div id="err" role="alert"></div>
@@ -229,7 +321,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=c5d58490ab") : (src ? "./js/main.js" : "./js/lab.min.js?v=a9090d099a")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=fca55178c9") : (src ? "./js/main.js" : "./js/lab.min.js?v=a9090d099a")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
