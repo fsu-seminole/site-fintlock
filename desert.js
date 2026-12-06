@@ -253,85 +253,73 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c += vec3f(0.5, 0.58, 0.8) * exp(-md * 1.1) * 0.22 * abs(u.mn.z) * u.mn.w;
   }
 
-  // a vast hauler holding station high over the desert: one long, plain, hollow hull, its open near end swinging
-  // toward us, so big the air between us and it washes it toward the sky. After dark it is lit from within.
+  // a vast hauler holding station high over the desert: a dark, plain, slightly flattened cylinder seen side-on,
+  // hollow, its open near end toward us and its far end lost in the haze. It is so high that it still catches
+  // the sun for a while after the ground has gone dark; at night it is a shape cut out of the stars, with a dim
+  // glow deep inside and small craft dropping from its hold.
   if (u.fr.z > 0.001) {
     let fc = vec2f(u.fr.x * aspect, u.fr.y);
     let fq = (vec2f(X, y) - fc) / u.fr.w;
-    let aa = 1.5 / (res.y * u.fr.w);
+    let px = 1.0 / (res.y * u.fr.w);
+    let aa = 1.5 * px;
     let day = smoothstep(-6.0, 10.0, u.c.y);
-    // side profile: long and low, blunt at the stern (left), chamfered at the nose; the near (right) end is taller
-    var P = array<vec2f, 8>(vec2f(-1.55, -0.2), vec2f(1.42, -0.29), vec2f(1.55, -0.24), vec2f(1.58, 0.0),
-                            vec2f(1.55, 0.26), vec2f(1.42, 0.31), vec2f(-1.55, 0.22), vec2f(-1.6, 0.01));
-    var hd = -9.0;
-    var hn = vec2f(0.0, -1.0);
-    for (var i = 0; i < 8; i++) {
-      let p0 = P[i];
-      let e = normalize(P[(i + 1) % 8] - p0);
-      let w = fq - p0;
-      let dd = -(e.x * w.y - e.y * w.x);
-      if (dd > hd) { hd = dd; hn = vec2f(e.y, -e.x); }
-    }
-    let k = clamp((fq.x + 1.55) / 2.97, 0.0, 1.0);
-    let top = mix(-0.2, -0.29, k);
-    let bot = mix(0.22, 0.31, k);
-    let ship = smoothstep(aa, -aa, hd);
-    let v = clamp((fq.y - top) / (bot - top), 0.0, 1.0);
-    let sky = skyAt(y, hz);
-    // a rounded hull: skylight on the upper flank, dark belly, a faint bounce from the sand underneath
-    var sc = sky * mix(0.62, 0.16, smoothstep(0.05, 0.85, v)) + u.d1.rgb * 0.06 * smoothstep(0.75, 1.0, v);
-    sc += vec3f(0.035, 0.04, 0.06) * (1.0 - day);
-    // ring segments down its length, spaced wider toward the near end; every fourth one heavier
-    let s = fq.x * (1.0 + 0.12 * fq.x) * 3.4;
-    let fs = abs(fract(s) - 0.5);
-    let wd = fwidth(s) * 1.2;
-    let groove = smoothstep(0.025 + wd, 0.01, 0.5 - fs);
-    let heavy = step(fract(floor(s) / 3.0 + 0.01), 0.1);
-    sc *= (0.96 + 0.08 * hash(vec2f(floor(s), 11.0))) * (1.0 - groove * (0.1 + 0.14 * heavy));
-    sc += sky * 0.06 * smoothstep(0.5 - 0.07 - wd, 0.5 - 0.05, fs) * smoothstep(0.5 - 0.03, 0.5 - 0.05, fs) * smoothstep(0.6, 0.0, v);
-    // one strake running the length, catching the light
-    sc += sky * 0.12 * smoothstep(0.02, 0.0, abs(v - 0.28)) * step(fq.x, 1.4);
-    sc *= 1.0 - 0.12 * smoothstep(0.012, 0.0, abs(v - 0.55)) * step(fq.x, 1.4);
-    // a long hangar slit low on the belly, lit from inside
-    let slit = smoothstep(0.02, 0.0, abs(v - 0.86)) * smoothstep(-1.05, -1.0, fq.x) * smoothstep(0.85, 0.8, fq.x);
-    let pulse = exp(-pow((fract(t * 0.05) * 2.6 - 1.2 - fq.x) * 4.0, 2.0));
-    sc = mix(sc, vec3f(1.0, 0.62, 0.32) * (0.2 + 0.3 * (1.0 - day) + pulse * 0.6), slit * (0.25 + 0.75 * step(0.45, fract(fq.x * 9.0))) * (0.5 + 0.5 * step(0.3, hash(vec2f(floor(fq.x * 9.0), 2.0)))));
-    // at night only starlight on its upper edge gives it away
-    sc += vec3f(0.12, 0.14, 0.2) * smoothstep(0.12, 0.0, v) * (1.0 - day);
-    // the sunward edge catches the light
-    let rim = smoothstep(-0.05, 0.0, hd) * max(dot(hn, normalize(sunP - fc)), 0.0) * u.b.w;
-    sc += u.sun.rgb * 0.35 * rim;
-    // a few scattered running lights low on the hull, slow to blink
-    let li = floor(fq.x * 4.0);
-    let lp = vec2f(fract(fq.x * 4.0) - 0.25 - 0.5 * hash(vec2f(li, 3.0)), (v - 0.12 - 0.5 * step(0.5, hash(vec2f(li, 5.0)))) * (bot - top) * 4.0);
-    let lon = step(0.45, hash(vec2f(li, 7.0))) * (0.5 + 0.5 * sin(t * (0.4 + hash(vec2f(li, 9.0))) + li));
-    sc += vec3f(1.0, 0.7, 0.42) * exp(-dot(lp, lp) * 2500.0) * lon * (0.35 + 0.9 * (1.0 - day));
-    // after dark: its own lights wash the hull a little, and rows of small ports show along its length
     let nt = 1.0 - day;
-    sc += vec3f(0.06, 0.045, 0.035) * nt * (0.4 + 0.6 * smoothstep(0.1, 0.7, v));
-    let wq = vec2f(fq.x * 30.0, v * 11.0);
-    let wi = floor(wq);
-    let wf = fract(wq) - 0.5;
-    let port = step(0.5, hash(wi + 17.0)) * exp(-dot(wf, wf) * 26.0) * step(1.0, wi.y) * step(wi.y, 9.0) * step(fq.x, 1.3) * step(-1.5, fq.x);
-    sc += vec3f(1.0, 0.78, 0.5) * port * nt * (0.55 + 0.45 * sin(t * 0.3 + hash(wi) * 40.0));
-    // the open near end: a dark hollow by day, a lit bay by night, with a pale rim
-    let mo = (fq - vec2f(1.44, 0.01)) / vec2f(0.1, 0.25);
+    let sky = skyAt(y, hz);
+    let warm = vec3f(1.0, 0.6, 0.3);
+    // outline: a rounded slab, a touch fuller amidships
+    let hh = 0.3 * (1.0 + 0.03 * (1.0 - fq.x * fq.x / 2.6));
+    // the near end is the rim of the cylinder seen at an angle, so the outline finishes in an ellipse, not a corner
+    let bd = abs(fq - vec2f(-0.07, 0.0)) - vec2f(1.48, hh - 0.05);
+    let mo = (fq - vec2f(1.46, 0.0)) / vec2f(0.12, hh);
     let ml = length(mo);
-    let bay = sky * 0.1 * day + vec3f(1.0, 0.6, 0.3) * nt * (0.5 + 0.12 * sin(t * 0.5)) * (1.0 - 0.6 * ml) * (0.75 + 0.25 * step(0.5, fract(mo.y * 3.0 + 0.25)));
-    sc = mix(sc, bay, smoothstep(1.0, 0.9, ml));
-    sc += (sky * 0.18 + vec3f(1.0, 0.7, 0.45) * 0.35 * nt) * smoothstep(0.12, 0.0, abs(ml - 0.97));
-    // the air between us and something this big
-    sc = mix(sc, sky, 0.18 + 0.3 * day);
+    let hd = min(length(max(bd, vec2f(0.0))) + min(max(bd.x, bd.y), 0.0) - 0.05, (ml - 1.0) * 0.12);
+    let far = smoothstep(-0.6, -1.6, fq.x);
+    let ship = smoothstep(aa * (1.0 + 7.0 * far), -aa, hd);
+    // round it: a cylinder's surface, lit by the sky from above, the sun from wherever it is, the sand from below
+    let v = clamp((fq.y + hh) / (2.0 * hh), 0.0, 1.0);
+    let ny = 2.0 * v - 1.0;
+    let nz = sqrt(max(1.0 - ny * ny, 0.0));
+    let sd = normalize(vec3f(sunP - fc, 0.5));
+    let lam = max(ny * sd.y + nz * sd.z, 0.0);
+    // the line of sunlight climbs off the hull as the sun sinks well below the horizon
+    let tv = mix(-0.3, 1.2, smoothstep(-1.0, -9.5, u.c.y));
+    let sunlit = smoothstep(tv - 0.2, tv + 0.2, v) * smoothstep(-11.0, -8.0, u.c.y);
+    var sc = sky * (0.24 - 0.17 * ny) + vec3f(0.03, 0.036, 0.055) * nt * (0.7 - 0.5 * ny);
+    sc += u.sun.rgb * (0.34 + 0.4 * nt) * lam * sunlit;
+    sc += u.d1.rgb * 0.07 * smoothstep(0.3, 1.0, ny) * day;
+    // skin: faint lengthwise grain and a few seams, nothing regular
+    sc *= 1.0 + 0.1 * (fbm(vec2f(fq.x * 1.5, v * 40.0)) - 0.5);
+    let seam = min(min(abs(fq.x + 0.95), abs(fq.x + 0.22)), min(abs(fq.x - 0.41), abs(fq.x - 0.98)));
+    sc *= 1.0 - 0.16 * smoothstep(1.5 * px + 0.006, 0.0, seam);
+    // moon and starlight along the top edge
+    sc += vec3f(0.2, 0.24, 0.34) * smoothstep(0.07, 0.0, v) * nt * (0.55 + 0.45 * u.mn.w);
+    // after dark the hold is open along the belly: a long warm slot whose light creeps up the hull
+    let slot = smoothstep(0.1, 0.25, fq.x) * smoothstep(1.0, 0.85, fq.x);
+    sc += warm * nt * slot * (0.5 * smoothstep(0.9, 1.0, v) + 0.1 * smoothstep(0.45, 1.0, v));
+    // the open near end: a thick wall around a hollow, with a dim glow far inside that shows best after dark
+    let wall = sky * 0.42 + u.sun.rgb * 0.22 * sunlit * max(sd.z, 0.0);
+    let deep = (mo - vec2f(-0.25, 0.1)) / 0.8;
+    let hollow = sky * 0.05 + warm * exp(-dot(deep, deep) * 3.0) * (0.07 + 0.55 * nt) * (0.85 + 0.15 * sin(t * 0.4));
+    sc = mix(sc, wall, smoothstep(1.0 - 2.0 * px, 1.0 - 8.0 * px, ml));
+    sc = mix(sc, hollow, smoothstep(0.82, 0.82 - 8.0 * px, ml));
+    // the far end is lost in the air, and there is air between us and all of it
+    sc = mix(sc, sky, 0.45 * far);
+    sc = mix(sc, sky, 0.12 + 0.22 * day);
     c = mix(c, sc, ship * u.fr.z);
-    // a long, dim glow along the keel, breathing slowly
-    let ug = (fq - vec2f(-0.1, 0.33 + fq.x * 0.05)) / vec2f(1.0, 0.07);
-    // light spilling out of the open end into the night air
-    let sg = (fq - vec2f(1.62, 0.01)) / vec2f(0.3, 0.3);
-    c += vec3f(1.0, 0.6, 0.3) * exp(-dot(sg, sg) * 2.5) * 0.22 * (1.0 - day) * u.fr.z;
-    c += vec3f(1.0, 0.58, 0.3) * exp(-dot(ug, ug) * 2.0) * (0.025 + 0.16 * (1.0 - day)) * (0.75 + 0.25 * sin(t * 0.5)) * u.fr.z;
-    // a slow beacon on the nose
-    let bp = fq - vec2f(1.58, 0.0);
-    c += vec3f(1.0, 0.3, 0.18) * exp(-dot(bp, bp) * 1500.0) * pow(0.5 + 0.5 * sin(t * 1.4), 6.0) * u.fr.z;
+    // the sun's glare still spills over it when it passes in front
+    c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
+    // a faint shaft of light under the hold, and three small craft dropping slowly through it
+    let cq = fq - vec2f(0.56, hh);
+    let below = smoothstep(0.0, 0.05, cq.y);
+    c += warm * exp(-pow(cq.x / (0.4 + 0.25 * cq.y), 2.0)) * exp(-cq.y * 2.6) * below * (0.012 + 0.09 * nt) * u.fr.z;
+    for (var i = 0; i < 3; i++) {
+      let fi = f32(i);
+      let fp = fract(t * 0.02 + fi * 0.37);
+      let sp = (fq - vec2f(0.6 + 0.07 * fi - 0.16 * fp, hh + fp * 0.95)) / px;
+      let on = smoothstep(0.02, 0.12, fp) * (1.0 - smoothstep(0.65, 1.0, fp)) * u.fr.z;
+      c = mix(c, sky * 0.35, smoothstep(1.6, 0.8, length(sp * vec2f(0.6, 1.0))) * on);
+      c += warm * exp(-dot(sp, sp) * 0.45) * (0.25 + 0.75 * nt) * on;
+    }
   }
 
   // dunes, far to near; each drifts a little with the wind, the pointer and the scroll
