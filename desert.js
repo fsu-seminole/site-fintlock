@@ -13,6 +13,35 @@
   // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
   var U = new Float32Array(64);
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
+  // The catch, timed along the path the head actually travels: over the sand to where it breaks out (sA), round
+  // a half circle of radius lr through the air to where it goes back in (sB), then on under the sand. The head
+  // surges as it closes in, loses speed climbing, gets it back falling, then settles to its cruise while the body
+  // runs through. On narrow screens, where a pass is slow, the surge is stronger so the lunge takes about as long. ts[i] is when the head reaches i * ds.
+  var CT = null;
+  function catchTable(asp, L, catchP, lr, span) {
+    if (CT && CT.asp === asp) return CT;
+    var v0 = L / 20, vc = Math.max(1.2 * v0, 0.1), sA = L * catchP - lr, sB = sA + Math.PI * lr, sEnd = L + (Math.PI - 2) * lr;
+    var n = 600, ds = sEnd / n, ts = new Float32Array(n + 1), tt = 0, i;
+    var sm = function (a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    for (i = 0; i < n; i++) {
+      var s = (i + 0.5) * ds, v = v0 + (vc - v0) * sm(sA - 0.25, sA - 0.03, s) * (1 - sm(sB, sB + span * 0.7, s));
+      if (s > sA && s < sB) v *= 1 - 0.45 * Math.sin((s - sA) / lr);
+      tt += ds / v; ts[i + 1] = tt;
+    }
+    CT = { asp: asp, sA: sA, sB: sB, ds: ds, n: n, ts: ts, T: tt };
+    CT.at = function (time) {
+      if (time >= tt) return sEnd;
+      var lo = 0, hi = n;
+      while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (ts[mid] <= time) lo = mid; else hi = mid; }
+      return (lo + (time - ts[lo]) / (ts[hi] - ts[lo])) * ds;
+    };
+    var k = Math.min(n - 1, Math.floor(sB / ds));
+    CT.tLand = ts[k] + (sB / ds - k) * (ts[k + 1] - ts[k]);
+    k = Math.floor(sA / ds);
+    CT.tOut = ts[k] + (sA / ds - k) * (ts[k + 1] - ts[k]);
+    CT.v0 = v0;
+    return CT;
+  }
   function fill(st, t, w, h, scr, ptr, still) {
     var m = st.mobile;
     U[0] = w; U[1] = h; U[2] = still ? 40 : t; U[3] = st.hz;
@@ -33,35 +62,42 @@
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055;
     // The burrower: one pass every 40 s, on screen for 20 of them (half the time), running along the crest
     // of the middle dunes, alternating direction. Somewhere mid-pass its back arches clear of the sand.
-    var wx = 0, wa = 0, wd = 1, wb = 0, rx = 0, ra = 0, rb = 0, lk = 0, wc = 0, wxc = 0, wx0;
+    var wx = 0, wa = 0, wd = 1, wb = 0, rx = 0, ra = 0, rb = 0, lk = -100, wc = 0, wxc = 0, wx0;
     if (!still) {
       var wt = t + 10, cyc = Math.floor(wt / 40), ph = wt % 40, asp = w / h;
-      if (ph < 20) {
-        var p = ph / 20, x0 = -0.2, x1 = asp + 0.2;
-        wa = Math.min(1, ph / 2, (20 - ph) / 2);
+      var x0 = -0.2, x1 = asp + 0.2, L = x1 - x0, catchP = 0.62, lr = 0.045, span = 0.4 * Math.max(0.6, Math.min(1, asp / 1.2));
+      var rnd = function (n) { return (((Math.sin(cyc * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1; };
+      // a rider on a dune bike races ahead of it, a little slower than it. A coin toss per pass: with a
+      // big enough head start they ride out of sight before it closes the gap; with a small one it
+      // catches them. Its head leaves the sand behind them, follows a half circle (radius lr, fixed on the
+      // dune at wxc) over and down onto them, and the whole body pours through that same arc after it.
+      var caught = rnd(1) < 0.5, ct = caught ? catchTable(asp, L, catchP, lr, span) : null, dur = caught ? ct.T : 20;
+      if (ph < dur) {
+        var p = ph / 20, bc = 0.35 + 0.3 * rnd(0), g;
+        wa = Math.min(1, ph / 2, (dur - ph) / 2);
         wd = cyc % 2 ? -1 : 1;
-        wx0 = function (pp) { return wd > 0 ? x0 + (x1 - x0) * pp : x1 - (x1 - x0) * pp; };
-        wx = wx0(p);
-        var rnd = function (n) { return (((Math.sin(cyc * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1; };
-        var bc = 0.35 + 0.3 * rnd(0);
-        // a rider on a dune bike races ahead of it, a little slower than it. A coin toss per pass: with a
-        // big enough head start they ride out of sight before it closes the gap; with a small one it
-        // catches them. Its head leaves the sand behind them, follows a half circle (radius lr, fixed on the
-        // dune at wxc) over and down onto them, and the whole body pours through that same arc after it.
-        // The pass slows around the catch so the lunge can be read.
-        var caught = rnd(1) < 0.5, catchP = 0.62, lr = 0.045, g;
+        wx0 = function (dist) { return wd > 0 ? x0 + dist : x1 - dist; };   // distance over the ground from the start
         if (caught) {
-          var slow = 0.45 * Math.min(1, asp / 1.78), span = 0.4 * Math.max(0.6, Math.min(1, asp / 1.2));
-          wx = wx0(catchP + (p - catchP) * (1 - slow * Math.exp(-Math.pow((p - catchP) / 0.12, 2))));
-          wxc = wx0(catchP);
-          var hp = (wx - wxc) * wd;   // how far the head has come past the middle of the arc, along the ground
-          g = hp < -lr ? 0.05 + 0.11 * (-lr - hp) / ((x1 - x0) * catchP - lr) : 0.05 * Math.max(0, lr - hp) / (2 * lr);
-          rx = wx + g * wd; ra = wa;
-          if (hp >= lr) { rx = wxc + lr * wd; ra = 0; }
-          var bz = (hp - lr) / 0.2; rb = bz > -0.1 && bz < 1 ? Math.sin(Math.max(bz, 0) * Math.PI) : 0;
-          lk = Math.max(0, Math.min(1, (hp + lr + 0.02) / 0.02, (lr + span + 0.03 - hp) / 0.02));
+          var s = ct.at(ph), sA = ct.sA, sB = ct.sB, th = (s - sA) / lr;
+          lk = th;
+          wx = wx0(s < sA ? s : s < sB ? sA + lr - lr * Math.cos(th) : s - sB + sA + 2 * lr);
+          wxc = wx0(sA + lr);
+          // the rider, worked back from the moment the mouth lands on them: cruising, then bogging down as the
+          // sand starts to heave (1.2 s before the head breaks out just behind them), then barely moving
+          var tl = ct.tLand - ct.tOut, tau = Math.max(0, ct.tLand - ph), ve = 0.012, vb = 2 * (2 * lr - 0.04) / tl - ve, vr = Math.max(vb, 0.9 * ct.v0), R = sA + 2 * lr;
+          if (tau < tl) R -= ve * tau + (vb - ve) * tau * tau / (2 * tl);
+          else {
+            var xt = Math.min(tau - tl, 1.2);
+            R -= 2 * lr - 0.04 + vb * xt + (vr - vb) * xt * xt / 2.4 + vr * Math.max(0, tau - tl - 1.2);
+          }
+          rx = wx0(R);
+          var fade = (th - (Math.PI - 0.25)) / 0.2; fade = Math.max(0, Math.min(1, fade));
+          ra = wa * (1 - fade * fade * (3 - 2 * fade));
+          // sand goes up the instant the mouth lands, then hangs and settles
+          var ta = ph - ct.tLand;
+          rb = ta > 0 ? (1 - Math.exp(-ta / 0.07)) * Math.exp(-ta / 1.4) : 0;
           bc = 9;   // no separate hump on this pass: the arc is the breach
-        } else { g = 0.55 - 0.2 * p; rx = wx + g * wd; ra = wa; }
+        } else { wx = wx0(L * p); g = 0.55 - 0.2 * p; rx = wx + g * wd; ra = wa; }
         var bq = (p - bc) / 0.11;
         wb = Math.abs(bq) < 1 ? Math.pow(Math.cos(bq * Math.PI / 2), 2) : 0;
         // the hump stays put on the dune while the body pours through it, so it runs head to tail
@@ -86,7 +122,7 @@ struct U {
   mn: vec4f,   // moon x, y, lit fraction (signed: + waxing), visibility
   ex: vec4f,   // night patrol, moon radius, where along the burrower's body the hump is (0 head, 1 tail), x of the middle of the catch arc
   wm: vec4f,   // burrower head x (screen units), presence, direction (+1 right), breach
-  rd: vec4f,   // rider x, presence, sand burst where the rider was caught, catch arc present
+  rd: vec4f,   // rider x, presence, sand burst where the rider was caught, how far round the catch arc the head is (radians; -100 = no catch)
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -127,6 +163,11 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
   return max(d.x, d.y);
 }
 
+// How much the catch arc is in play: 0 with no catch, rising as the head climbs out, gone once the tail is under.
+fn arcOn() -> f32 {
+  let span = 0.4 * clamp(u.a.x / u.a.y / 1.2, 0.6, 1.0);
+  return smoothstep(0.3, 1.2, u.rd.w) * (1.0 - smoothstep(3.1416, 3.6, u.rd.w - span / 0.045));
+}
 // How far the burrower lifts the middle dunes at x: a swell ahead of the head, a long rolling trail behind it.
 fn wake(x: f32, t: f32) -> f32 {
   if (u.wm.y < 0.001) { return 0.0; }
@@ -136,7 +177,7 @@ fn wake(x: f32, t: f32) -> f32 {
   let trail = exp(-max(d, 0.0) * 3.2) * (0.72 + 0.28 * sin(d * 24.0 - t * 1.5)) * smoothstep(-0.03, 0.02, d);
   let tremor = exp(min(d, 0.0) * 14.0) * step(d, 0.0) * 0.06 * sin(d * 120.0 + t * 9.0);
   // while it is arcing through the air at the catch, the sand between where it leaves and re-enters lies flat
-  let flat = u.rd.w * (1.0 - smoothstep(0.036, 0.05, abs(x - u.ex.w)));
+  let flat = arcOn() * (1.0 - smoothstep(0.036, 0.05, abs(x - u.ex.w)));
   return 0.019 * u.wm.y * (max(front, trail) + tremor) * (1.0 - flat);
 }
 
@@ -324,7 +365,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let hq = vec2f(d * 5.0, (line - y) * 22.0);
     let plume = exp(-dot(hq, hq) * 0.9) * smoothstep(0.35, 0.8, fbm(vec2f(X * 60.0 + t * 3.0 * u.wm.z, y * 70.0 + t * 2.5)));
     let pour = inBody * exp(-abs(y - back) * 400.0) * step(back - 0.002, y) * step(y, line) * smoothstep(0.55, 0.85, fbm(vec2f(X * 90.0, y * 160.0 - t * 6.0))) * smoothstep(0.003, 0.01, arch);
-    c = mix(c, sandC, clamp((plume * 0.85 * (1.0 - u.rd.w * (1.0 - smoothstep(0.045, 0.06, abs(X - u.ex.w)))) + pour * 0.45) * step(y, line + 0.004), 0.0, 1.0) * u.wm.y);
+    c = mix(c, sandC, clamp((plume * 0.85 * (1.0 - arcOn() * (1.0 - smoothstep(0.045, 0.06, abs(X - u.ex.w)))) + pour * 0.45) * step(y, line + 0.004), 0.0, 1.0) * u.wm.y);
 
     // the rider: a small figure crouched on a dune bike, kicking up a rooster tail of sand
     let gx = u.rd.x;
@@ -356,20 +397,23 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     }
     // the catch: the head rears out of the sand behind the rider, mouth wide open, arcs over and comes down on
     // them. The arc stays where it is on the dune and the whole body pours through it, head to tail.
-    if (u.rd.w > 0.001) {
+    if (u.rd.w > -1.0) {
       let lr = 0.045;
       let lt = 0.02;
       let xc = u.ex.w;
-      let lph = 1.5708 * ((u.wm.x - xc) * u.wm.z + lr) / lr;
-      let lpt = lph - 1.5708 * span / lr;
-      let lq = vec2f((X - xc) * u.wm.z, dune(xc + o2, b2, 0.11, 0.6, 7.0) - y + 0.012);
+      let lph = u.rd.w;
+      let lpt = lph - span / lr;
+      // once the head is back under, the arch settles lower as the rest of the body runs through it
+      let through = clamp((lph - 3.1416) * lr / span, 0.0, 1.0);
+      let lq = vec2f((X - xc) * u.wm.z, dune(xc + o2, b2, 0.11, 0.6, 7.0) - y + 0.012 + 0.02 * smoothstep(0.3, 1.0, through));
       var la = atan2(lq.y, -lq.x);
       if (la < -1.5708) { la += 6.28318; }
       let rho = length(lq) - lr;
       let tau = (la - lph) * lr;
-      let lw = lt * (1.0 + 0.2 * smoothstep(-0.025, 0.0, tau)) * sqrt(smoothstep(0.0, 1.2, la - lpt));
+      // thickest behind the head, slimmer toward the tail, closing to a point at the very end
+      let lw = lt * (1.0 + 0.2 * smoothstep(-0.025, 0.0, tau)) * mix(1.0, 0.62, smoothstep(0.45, 1.0, -tau / span)) * sqrt(smoothstep(0.0, 1.2, la - lpt));
       let la1 = 1.5 / res.y;
-      let above = smoothstep(line + 0.003, line, y) * u.wm.y * u.rd.w;
+      let above = smoothstep(line + 0.003, line, y) * u.wm.y;
       let tube = smoothstep(la1, -la1, abs(rho) - lw) * smoothstep(la1, -la1, tau) * step(-0.7, la) * step(lpt, la);
       var lc = hide * (0.75 + 0.25 * smoothstep(0.1, 0.0, abs(fract((la - lph) * 2.6) - 0.5) - 0.38)) * (0.7 + 0.45 * smoothstep(-lt, lt, rho));
       lc += u.sun.rgb * 0.25 * smoothstep(lw - 0.007, lw, rho) * (0.3 + 0.7 * u.b.w);
@@ -388,7 +432,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       // sand thrown up where it leaves the dune and, once the head is back under, where it goes in
       let side = (X - xc) * u.wm.z;
       let fq = vec2f((abs(side) - lr) * 26.0, (line - y) * 20.0 - 0.3);
-      let spray = exp(-dot(fq, fq)) * smoothstep(0.35, 0.75, fbm(vec2f(X * 70.0, y * 70.0 + t * 3.0))) * select(1.0, smoothstep(2.6, 3.3, lph), side > 0.0);
+      let spray = exp(-dot(fq, fq)) * smoothstep(0.35, 0.75, fbm(vec2f(X * 70.0, y * 70.0 + t * 3.0))) * select(smoothstep(-0.5, 0.2, lph) * (1.0 - smoothstep(0.0, 0.5, lpt)), smoothstep(2.6, 3.3, lph) * (1.0 - smoothstep(3.1416, 3.5, lpt)), side > 0.0);
       c = mix(c, sandC, clamp(spray * 0.8 * above, 0.0, 1.0));
     }
     // where the rider was caught: a column of sand thrown high, settling slowly
