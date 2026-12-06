@@ -23,6 +23,14 @@
 
 Uniform buffer is now 64 floats (256 bytes).
 
+**6 Dec 2026, later the same day (on branch `claude/sweet-cannon-gtcq20`, waiting for the owner's OK to go live):**
+
+- Freighter: at his request it now looks more like a Heighliner. Keel plate and stern collar removed, banding toned down, and the near end is an open hollow (dark by day, a lit bay by night). After dark it has rows of small lit ports and light spilling from the open end.
+- Night patrol: the two craft no longer cross the whole scene. Each works back and forth over its own half (left and right), so they never overlap.
+- Burrower: the sand burst is drawn behind the arc so the body stays clean.
+- Tiles: the 3px lift on hover is gone (`site.css`); the pointer-following highlight stays.
+- Asked, not built: a new idea for the Plants in Pocket tile in place of the floating logo. Ideas were offered; waiting for his pick.
+
 **Open items**
 
 1. Done: PR #20 merged on 4 Dec 2026 after the owner approved. Keep asking him to approve anything before it goes live.
