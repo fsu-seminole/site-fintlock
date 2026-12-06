@@ -367,12 +367,16 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       lc += u.sun.rgb * 0.25 * smoothstep(lw - 0.007, lw, rho) * (0.3 + 0.7 * u.b.w);
       lc += vec3f(0.1, 0.12, 0.18) * smoothstep(lw - 0.005, lw, rho) * (1.0 - day);
       c = mix(c, lc, tube * above);
-      // the open end: a pale lip around a dark throat
-      let open = 0.5 * smoothstep(0.0, 0.3, lk);
-      let me = length(vec2f(rho / (lt * 1.2), tau / (lt * max(open, 0.01))));
+      // the open end: a pale lip, a dark throat, and a ring of long thin teeth pointing in toward it
+      let open = 0.66 * smoothstep(0.0, 0.3, lk);
+      let mv = vec2f(rho / (lt * 1.25), tau / (lt * max(open, 0.01)));
+      let me = length(mv);
       let lipM = smoothstep(1.0 + la1 * 40.0, 1.0 - la1 * 40.0, me) * step(-0.7, la) * step(0.02, open);
       c = mix(c, hide * 1.5 + u.sun.rgb * 0.12 * u.b.w + vec3f(0.07, 0.08, 0.11) * (1.0 - day), lipM * above);
       c = mix(c, mix(hide * 0.12, vec3f(0.1, 0.03, 0.02), 0.35 * day) * smoothstep(0.0, 0.8, me), smoothstep(0.8, 0.72, me) * lipM * above);
+      let tk = fract(atan2(mv.y, mv.x) * 2.5465);
+      let tooth = smoothstep(0.5, 0.2, abs(tk - 0.5) / max(1.0 - (0.8 - me) / 0.5, 0.01)) * step(me, 0.8) * step(0.3, me);
+      c = mix(c, mix(hide * 2.2, vec3f(0.85, 0.8, 0.7), 0.45 + 0.3 * day), tooth * lipM * above);
     }
     // where the rider was caught: a column of sand thrown high, settling slowly
     if (u.rd.z > 0.001) {
