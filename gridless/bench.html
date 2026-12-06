@@ -163,6 +163,40 @@ async function lookRun(tok, i, n) {
     return { name, img, trees, kmh, fps: p.fps, gl: p.gl, tier: p.tier, notes: [...errs.map((e) => 'game: ' + e), ...log] };
   } finally { clearInterval(hk); }
 }
+// bench.html?mode=hitch[&legs=ridgeway,ashby,city,coast][&secs=48][&wait=15] : the micro-stutter finder (js/hitch.js).
+// One load at tod14 with nodyn; once the world is built AutoCruise drives each leg (a jump to the spawn, 6 s settle, then
+// secs of driving) and the game writes one text: frame pacing per leg, hitches by tag, the worst 25 with their causes.
+if (MODE === 'hitch') (async () => {
+  const num = (k, d, lo, hi) => Math.max(lo, Math.min(hi, +(Q.get(k) || d) || d)), secs = num('secs', 48, 5, 300), wait = num('wait', 15, 0, 120);
+  const legs = (Q.get('legs') || '').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')).filter(Boolean), nl = legs.length || 4;
+  const hash = `#drive-atlas-tod14-nodyn-stats-hitch-hsecs${secs}-hwait${wait}${legs.length ? '-hlegs.' + legs.join('.') : ''}${(Q.get('t') || '').split(',').map((t) => t.replace(/[^a-z0-9]/gi, '')).filter(Boolean).map((t) => '-' + t).join('')}`;
+  const log = []; let fail = '', txt = '';
+  t0 = performance.now(); const tot = 60 + wait + nl * (secs + 7); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  g.src = './index.html?b=' + Date.now() + hash; msg.textContent = 'Loading the game…';
+  const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+    w.addEventListener('error', (e) => log.length < 6 && log.push('onerror: ' + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => log.length < 6 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
+  const hk = setInterval(hook, 50);
+  try {
+    const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 400000) throw new Error('The game did not load.'); await sleep(500); }
+    const tr = performance.now(); let lastLeg = '', legT = 0, li = 0;
+    for (;;) {
+      const w = g.contentWindow; if (w.__hitch) { txt = w.__hitch.txt; break; }
+      const R = w.__hitchRun, lg = R ? R.leg : '';
+      if (lg !== lastLeg) { lastLeg = lg; legT = performance.now(); if (lg) li++; }
+      msg.textContent = R ? `Driving: ${lg || 'finishing'} (${li} of ${nl}), ${Math.max(0, Math.round(secs + 6 - (performance.now() - legT) / 1000))} s` : 'Building the world…';
+      if (performance.now() - tr > (wait + 120 + nl * (secs + 30)) * 1000) throw new Error('The test did not finish in time.');
+      await sleep(1000);
+    }
+  } catch (e) { fail = e.message; }
+  clearInterval(hk); let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-3).map((e) => 'game: ' + String(e).slice(0, 200)); } catch (e) {}
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  txt = (txt || 'GRIDLESS-HITCH: no result') + (fail ? '\n' + fail : '') + (document.hidden ? '\nTAB WAS HIDDEN' : '') + ([...errs, ...log].length ? '\n' + [...errs, ...log].join('\n') : '');
+  document.getElementById('card').style.maxWidth = '900px';
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:320px"></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__hitchDone = txt;
+})(); else
 if (MODE === 'look') (async () => {
   const SPOT = LOOKCFG.spot;
   const list = (Q.get('t') ?? ',octvelold,octlit,noaa,noprez,nosharpen').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')), runs = []; let fail = '';
