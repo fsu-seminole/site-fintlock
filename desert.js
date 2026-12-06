@@ -15,17 +15,23 @@
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
   // The catch, timed along the path the head actually travels: over the sand to where it breaks out (sA), round
   // a half circle of radius lr through the air to where it goes back in (sB), then on under the sand. The head
-  // surges as it closes in, loses speed climbing, gets it back falling, then settles to its cruise while the body
-  // runs through. On narrow screens, where a pass is slow, the surge is stronger so the lunge takes about as long. ts[i] is when the head reaches i * ds.
+  // loses speed climbing and gets it back falling, 2.4 s from sand to sand, then the body runs through at its
+  // cruise. On narrow screens, where a pass is slow, it picks up speed for the catch so the timing matches. ts[i] is when the head reaches i * ds.
   var CT = null;
   function catchTable(asp, L, catchP, lr, span) {
     if (CT && CT.asp === asp) return CT;
-    var v0 = L / 20, vc = Math.max(1.2 * v0, 0.1), sA = L * catchP - lr, sB = sA + Math.PI * lr, sEnd = L + (Math.PI - 2) * lr;
+    var v0 = L / 20, vc = Math.max(v0, 0.09), sA = L * catchP - lr, sB = sA + Math.PI * lr, sEnd = L + (Math.PI - 2) * lr;
+    // how much it slows over the top (dip), found so that the arc takes 2.4 s
+    var dip = 0.5, lo = 0, hi = 0.9, j, q;
+    for (j = 0; j < 20; j++) {
+      dip = (lo + hi) / 2; q = Math.sqrt(1 - dip * dip);
+      if (lr / vc * (2 / q) * (Math.PI / 2 + Math.atan(dip / q)) < 2.4) lo = dip; else hi = dip;
+    }
     var n = 600, ds = sEnd / n, ts = new Float32Array(n + 1), tt = 0, i;
     var sm = function (a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
     for (i = 0; i < n; i++) {
       var s = (i + 0.5) * ds, v = v0 + (vc - v0) * sm(sA - 0.25, sA - 0.03, s) * (1 - sm(sB, sB + span * 0.7, s));
-      if (s > sA && s < sB) v *= 1 - 0.45 * Math.sin((s - sA) / lr);
+      if (s > sA && s < sB) v *= 1 - dip * Math.sin((s - sA) / lr);
       tt += ds / v; ts[i + 1] = tt;
     }
     CT = { asp: asp, sA: sA, sB: sB, ds: ds, n: n, ts: ts, T: tt };
