@@ -61,6 +61,15 @@
   #loadFail button { all: unset; cursor: pointer; padding: 7px 13px 8px; border-radius: 2px; font: 600 14px 'Space Grotesk', Inter, sans-serif; background: var(--ink); color: #111317; }
   #loadFail button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   body.loadfail #splash .mid { visibility: hidden; }
+  /* POLISH 1: the picture broke and the game reloads at the same spot (js/recover.js): a full-screen notice in the
+     "Load failed" card's style, accent bar instead of the warning red, no buttons (the reload follows in ~1.6 s) */
+  #gfxNote { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(11, 12, 14, .94); animation: gfxIn .24s cubic-bezier(.2, .8, .2, 1); }
+  #gfxNote div { position: relative; width: min(520px, calc(100vw - 64px)); padding: 16px 20px 16px 24px; background: rgba(12, 13, 16, .92); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); overflow: hidden; color: #F3F1EE; font: 500 16px/1.3 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  #gfxNote div::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #FF5A1F; }
+  #gfxNote b { display: block; font: 600 20px/1.3 'Space Grotesk', Inter, system-ui, sans-serif; }
+  #gfxNote span { display: block; margin-top: 4px; font-size: 14px; color: #B9BDC6; }
+  @keyframes gfxIn { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #gfxNote { animation: none; } }
   /* UI step 12: the loading screen on the interface tokens (docs/ui-mock/loading.html): flat background, flat accent
      trail, Space Grotesk title on the HUD's sizes, progress moved by transform only, and the "Load failed" card at the
      top with the splash dimmed under it. html.nsp is set in the first body script unless '-oldsplash' (the rules above
@@ -210,7 +219,7 @@
     // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
     if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar|cgsubd\d)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=0642a3d50a']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=6a90eb47a5']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -321,7 +330,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=0642a3d50a") : (src ? "./js/main.js" : "./js/lab.min.js?v=edb950dc23")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=6a90eb47a5") : (src ? "./js/main.js" : "./js/lab.min.js?v=edb950dc23")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
