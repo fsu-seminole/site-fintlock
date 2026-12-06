@@ -19,7 +19,7 @@ button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a
 // bench.html?t=<token>&spot=<spot>&settle=<s>   e.g. bench.html?t=roadmerge
 const Q = new URLSearchParams(location.search), TOKS = (Q.get('t') || 'roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean), TOK = TOKS.join(', '), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
 const SETTLE = +(Q.get('settle') || 45), N = 8, GAP = 1250, ROUNDS = Math.max(1, Math.min(4, +(Q.get('rounds') || 2)));
-const base = `#drive-atlas-${SPOT}-tod14-nodyn-stats`, runs = []; for (let i = 0; i < ROUNDS; i++) { runs.push(['A', base]); for (const t of TOKS) runs.push([t, base + '-' + t]); }
+const base = `#drive-atlas-${SPOT}-tod14-nodyn-stats`, runs = [['warm', base]]; for (let i = 0; i < ROUNDS; i++) { runs.push(['A', base]); for (const t of TOKS) runs.push([t, base + '-' + t]); }
 const g = document.getElementById('g'), msg = document.getElementById('msg'), bar = document.querySelector('#prog i');
 const total = runs.length * (SETTLE + N * GAP / 1000 + 12); let t0 = performance.now();
 setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total) + '%'; }, 500);
@@ -39,15 +39,15 @@ async function one(label, hash, i) {
   const out = []; let fail = '';
   try { for (let i = 0; i < runs.length; i++) out.push(await one(runs[i][0], runs[i][1], i)); } catch (e) { fail = e.message; }
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
-  const A = out.filter((r) => r.label === 'A'), av = (a, k) => a.reduce((s, r) => s + r[k], 0) / Math.max(1, a.length), name = (l) => (l === 'A' ? 'Normal' : l);
+  out.shift(); const A = out.filter((r) => r.label === 'A'), av = (a, k) => a.reduce((s, r) => s + r[k], 0) / Math.max(1, a.length), name = (l) => (l === 'A' ? 'Normal' : l);
   const verdicts = TOKS.map((t) => { const B = out.filter((r) => r.label === t); if (!B.length || !A.length) return [t, 'not finished', 0, 0];
-    const dF = av(B, 'fps') - av(A, 'fps'), dM = av(B, 'frame') - av(A, 'frame'), noise = Math.max(A.length > 1 ? Math.abs(A[0].fps - A[1].fps) : 0, B.length > 1 ? Math.abs(B[0].fps - B[1].fps) : 0);
-    return [t, B.some((r) => r.errs > A[0].errs) ? 'showed errors' : Math.abs(dF) <= Math.max(1, noise) && Math.abs(dM) < 0.3 ? 'no real difference' : dF > 0 || (dF === 0 && dM < 0) ? 'faster' : 'slower', dF, dM]; });
+    const sp = (a) => Math.max(...a.map((r) => r.fps)) - Math.min(...a.map((r) => r.fps)), dF = av(B, 'fps') - av(A, 'fps'), dM = av(B, 'gpu') - av(A, 'gpu'), noise = Math.max(sp(A), sp(B));
+    return [t, B.some((r) => r.errs > A[0].errs) ? 'showed errors' : Math.abs(dF) <= Math.max(1.5, noise) ? 'no real difference' : dF > 0 ? 'faster' : 'slower', dF, dM]; });
   const head = fail ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Not valid: the tab was hidden' : 'Done';
-  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, frame ${r.frame} ms, GPU ${r.gpu} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
+  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, GPU ${(+r.gpu).toFixed(1)} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms GPU)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
   document.getElementById('card').innerHTML = `<h1>${head}</h1><div>${fail || 'Press Copy result and paste it to Claude.'}</div>
   <table><tr><th>Change</th><th>Result</th></tr>${verdicts.map((v) => `<tr><td>${v[0]}</td><td>${v[1]}</td></tr>`).join('')}</table>
-  <table><tr><th>Run</th><th>fps</th><th>frame ms</th><th>draws</th></tr>${out.map((r) => `<tr><td>${name(r.label)}</td><td>${r.fps}</td><td>${r.frame}</td><td>${r.draws}</td></tr>`).join('')}</table>
+  <table><tr><th>Run</th><th>fps</th><th>GPU ms</th><th>draws</th></tr>${out.map((r) => `<tr><td>${name(r.label)}</td><td>${r.fps}</td><td>${(+r.gpu).toFixed(1)}</td><td>${r.draws}</td></tr>`).join('')}</table>
   <button id="cp">Copy result</button> <span id="ok"></span><textarea id="ta" readonly></textarea>`;
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
