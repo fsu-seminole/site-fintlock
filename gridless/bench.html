@@ -65,6 +65,37 @@ async function drive(tok, i, n) {
   const p = parse(last) || {}, pos = (/(-?\d+), ?(-?\d+)/.exec(last.split('\n').slice(-3).join(' ')) || [''])[0];
   return `== ${tok || 'normal'}: ${black >= 0 ? 'BLACK after ' + black + ' s' : 'picture ok'} · brightness ${ls.join(' ')} · end ${p.fps} fps ${p.draws} draws\n` + [...errs.map((e) => 'game: ' + e), ...log].join('\n');
 }
+// bench.html?mode=traffic[&spot=fest,city][&secs=120][&t=trafnowarm] : AutoCruise with traffic doubled and the '-trafdbg' watch on,
+// at each spot once as the game is and once with each token in t (default: the old behaviour without the pipeline warm-up)
+// (js/traffic.js window.__traf): every rendered frame, every traffic car in view within 200 m that is not drawn (pipeline
+// still compiling, no level, hidden, wrong slot, under the ground) is logged, with where it was and what it was doing
+async function traffic(spot, tok, i, n, secs) {
+  const log = []; g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${spot}-tod14-nodyn-stats-trafdbg-traffic2x-cruisenow${tok ? '-' + tok : ''}`;
+  msg.textContent = `Run ${i + 1} of ${n}: loading…`;
+  const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+    const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 300); if (log.length < 8 && !log.includes(m)) log.push(m); o(...a); };
+    w.addEventListener('error', (e) => log.length < 8 && log.push('onerror: ' + String(e.message).slice(0, 260))); } catch (e) {} };
+  const hk = setInterval(hook, 50);
+  const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) { clearInterval(hk); throw new Error('The game did not load (' + spot + ').'); } await sleep(500); }
+  const tt = performance.now(); while (!(g.contentWindow.__traf)) { if (performance.now() - tt > 60000) { clearInterval(hk); return `== ${spot}: traffic never started`; } await sleep(500); }
+  g.contentWindow.__traf.start();
+  for (let s = secs; s > 0; s--) { msg.textContent = `Run ${i + 1} of ${n}: watching traffic, ${s} s`; await sleep(1000); }
+  let rep = ''; try { rep = g.contentWindow.__traf.report(); g.contentWindow.__traf.stop(); } catch (e) { rep = 'report failed: ' + e.message; }
+  clearInterval(hk); let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-4).map((e) => String(e).slice(0, 260)); } catch (e) {}
+  const p = parse(perf()) || {};
+  return `== ${spot} ${tok || 'normal'}: ${p.fps} fps, ${p.gl ? 'WebGL2' : 'WebGPU'}\n${rep}\n` + [...errs.map((e) => 'game: ' + e), ...log].join('\n');
+}
+if (MODE === 'traffic') (async () => {
+  const spots = (Q.get('spot') || 'fest,city').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')).filter(Boolean), secs = Math.max(20, Math.min(600, +(Q.get('secs') || 120))), parts = []; let fail = '';
+  const toks = ['', ...(Q.get('t') ?? 'trafnowarm').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean)], list = spots.flatMap((s) => toks.map((t) => [s, t]));
+  t0 = performance.now(); const tot = list.length * (secs + 40); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  try { for (let i = 0; i < list.length; i++) parts.push(await traffic(list[i][0], list[i][1], i, list.length, secs)); } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const txt = `GRIDLESS-TRAFFIC${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') + '\n' + navigator.userAgent;
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+})(); else
 if (MODE === 'drive') (async () => {
   const list = ['', ...((Q.get('t') || 'terrbatch,propbatch,hide0,roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean))], parts = []; let fail = '';
   t0 = performance.now(); const tot = list.length * 95; setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
