@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | Burrower: a long creature moving under the middle dunes, pushing up a swell and a rolling trail, with blade-like back plates; mid-pass its back arches clear of the sand | `desert.js` WGSL `wake()` and block "the burrower"; timeline in `fill()` (`wm` uniform) | One pass every 40 s, visible 20 s (half the time), first at about 30 s, along the crest, alternating direction. A diagonal (down/up the dune face) variant was tried and removed at the owner's request on 4 Dec; don't bring it back. |
 | Rider on a dune bike racing ahead of the burrower | Same block, "the rider"; `rd` uniform | Every pass; the bike leans with the slope of the sand. Coin toss per pass (seeded by the pass number): escapes because of a big head start (a little slower than the burrower, but runs out of screen first), or is caught at 62% of the pass and vanishes in a burst of sand as the burrower surges (no gore). |
+| 6 Dec 2026 rework at the owner's request (branch `claude/sweet-cannon-gtcq20`, not yet approved for `main`) | `desert.js`: `wake()`, "the burrower", "the catch"; `rd.w` (lunge 0 to 1) and `ex.z` (hump position) uniforms | Back plates removed (he no longer wants them), body about a third smaller, smooth ringed back. Movement: slower, heavier bulges along the ridge, sand trembling ahead of the head, sand sliding down the dune face, and the breach hump now stays put on the dune while the body pours through it. The catch: the head rears out of the sand behind the rider with an open mouth (plain dark throat and a pale lip, no ring of teeth), arcs over and comes down on them, about 1.6 s. Caught passes: `t` = 162.4 s is one (`_dev/render_hero.py "14:00@162.1"`). |
 
 Uniform buffer is now 64 floats (256 bytes).
 
@@ -31,7 +32,7 @@ Uniform buffer is now 64 floats (256 bytes).
 
 **Hard constraints from the owner**
 
-- Inspired by Dune, never a copy: no Heighliner, Sardaukar ships, sandworm, or other designs, names or lettering from the books or films. All ships and creatures must be original designs. (4 Dec 2026: the owner asked for a burrowing creature inspired by the sandworm; the burrower below is its original take: no round toothed maw, a row of blade-like back plates instead. He likes that they read a little like a stegosaurus.)
+- Inspired by Dune, never a copy: no Heighliner, Sardaukar ships, sandworm, or other designs, names or lettering from the books or films. All ships and creatures must be original designs. (4 Dec 2026: the owner asked for a burrowing creature inspired by the sandworm; the burrower below is its original take: no round toothed maw. 6 Dec 2026: he asked to drop the back plates and for a wide open mouth at the catch; it has one, but still no ring of teeth, keep it that way.)
 - Keep it barebones and in the existing tile layout; dark mode is the default.
 - Never touch `gridless/` (unlisted test build, must stay unlinked and out of prerender rules).
 - README content rules still apply (no em dashes in site copy, no made-up stats).
