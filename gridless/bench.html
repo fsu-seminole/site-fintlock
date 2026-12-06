@@ -85,6 +85,120 @@ async function traffic(spot, tok, i, n, secs) {
   const p = parse(perf()) || {};
   return `== ${spot} ${tok || 'normal'}: ${p.fps} fps, ${p.gl ? 'WebGL2' : 'WebGPU'}\n${rep}\n` + [...errs.map((e) => 'game: ' + e), ...log].join('\n');
 }
+// bench.html?mode=look&spot=fest&t=,octvelold,octlit,noaa[&tod=14][&settle=25][&crop=x,y,w,h][&zoom=4][&move=1][&x=src]
+// One picture per token set (empty = the game as it is), same spot, pinned time, nodyn, no traffic, same camera.
+// Each run waits for the trees (far impostors) and the settle time; with move=1 AutoCruise drives for ~4 s first.
+// The frame is copied right after the game's own frame callback (same task, so it works on WebGPU too). Shows the
+// zoomed crops (default: found automatically where far trees stand against the horizon) stacked with big labels,
+// the thumbnails, a Save picture button and a text result with a halo score per run (bright ring outside dark
+// foliage edges compared with the background a few pixels further out; see haloScore).
+const LOOKCFG = (() => { const n = (k, d, lo, hi) => Math.max(lo, Math.min(hi, +(Q.get(k) || d) || d));
+  const c = (Q.get('crop') || '').split(',').map(Number); return { spot: (Q.get('spot') || 'fest').replace(/[^a-z0-9]/gi, '') /* fest: road, poles, a sign, far trees in front of pale hills, like the 6 Dec screenshot */, tod: n('tod', 14, 0, 23), settle: n('settle', 25, 0, 600), zoom: n('zoom', 4, 1, 8), move: Q.get('move') === '1', crop: c.length === 4 && c.every((v) => v >= 0) ? c : null,
+    extra: (Q.get('x') || '').split(',').map((t) => t.replace(/[^a-z0-9]/gi, '')).filter(Boolean).map((t) => '-' + t).join('') }; })();
+// luminance 0..255 of an RGBA buffer
+const lumaOf = (d) => { const L = new Float32Array(d.length >> 2); for (let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return L; };
+// halo score on a luminance image (w x h). An edge sample is a pixel p and a direction d where p is the last pixel
+// of a dark silhouette (it and the pixel behind it 25+ levels darker than a flat background 8-11 px out along d,
+// the next pixel brighter), with nothing dark between: the outside edge of foliage against sky, hills or ground.
+// ring = the brighter of the pixels 1-2 out, minus that background. A pale outline puts many samples above +10; a
+// clean or anti-aliased edge stays near 0 or below. frac: share of samples above +10; land: the same for samples
+// whose background is not bright sky (luminance under 170), where an outline stands out most.
+// Checked on the owner's screenshot of 6 Dec (far-tree crop): 21% (land 52%); headless WebGL2 pictures at fest without an
+// outline: 2-13% (land 5-27%) depending on the crop. Compare runs of one test with each other, not with fixed numbers.
+function haloScore(L, w, h) {
+  const FA = 8, FB = 11, M = FB + 1, D = [[1, 0], [-1, 0], [0, 1], [0, -1]]; let n = 0, hi = 0, nl = 0, hl = 0, acc = 0;
+  for (let y = M; y < h - M; y++) for (let x = M; x < w - M; x++) {
+    const p = y * w + x, f = L[p];
+    for (const [dx, dy] of D) {
+      const s = dy * w + dx, at = (k) => L[p + s * k];
+      let far = 0, lo = 1e9, hiF = -1e9; for (let k = FA; k <= FB; k++) { const v = at(k); far += v; lo = Math.min(lo, v); hiF = Math.max(hiF, v); } far /= FB - FA + 1;
+      if (far - f < 25 || far - at(-1) < 25 || hiF - lo > 16 || at(1) < f + 15) continue; // p: the last pixel of a dark silhouette, flat background further out
+      let dark = false; for (let k = 3; k < FA; k++) if (at(k) < far - 15) { dark = true; break; } if (dark) continue; // nothing dark (another tree) in between
+      const d = Math.max(at(1), at(2)) - far; n++; acc += d; if (d > 10) hi++; if (far < 170) { nl++; if (d > 10) hl++; }
+    }
+  }
+  return { n, ring: n ? acc / n : 0, frac: n ? hi / n : 0, nl, land: nl ? hl / nl : 0 };
+}
+// default crop: the horizon (largest bright-above / dark-below step in the middle rows), a strip just above it, and
+// along it the window (a fifth of the width) with the most silhouette samples: the small trees on the skyline
+function autoCrop(L, W, H) {
+  const row = (y) => { let s = 0; for (let x = 0; x < W; x += 2) s += L[y * W + x]; return s / Math.ceil(W / 2); }, R = []; for (let y = 0; y < H; y++) R.push(row(y));
+  const k = Math.max(4, Math.round(H / 120)); let hz = Math.round(H * 0.47), bd = -1e9;
+  for (let y = Math.round(H * 0.15); y < Math.round(H * 0.7); y++) { let a = 0, b = 0; for (let j = 1; j <= k; j++) { a += R[y - j]; b += R[y + j - 1]; } if (a - b > bd) { bd = a - b; hz = y; } }
+  const sh = Math.round(H * 0.09), y0 = Math.max(0, Math.min(H - sh, hz - Math.round(sh * 0.65))), ww = Math.round(W / 5);
+  let bx = 0, bn = -1; for (let x0 = 0; x0 + ww <= W; x0 += Math.round(W / 32)) { 
+    const sub = new Float32Array(ww * sh); for (let y = 0; y < sh; y++) sub.set(L.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + ww), y * ww);
+    const s = haloScore(sub, ww, sh); if (s.n > bn) { bn = s.n; bx = x0; } }
+  return [bx, y0, ww, sh];
+}
+// one copy of the game canvas, taken right after the game's own frame callback (same task as its render)
+function grab() {
+  return new Promise((res) => { let done = false; const w = g.contentWindow, c = document.createElement('canvas');
+    const take = () => { try { const cv = g.contentDocument.querySelector('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); res(c); } catch (e) { res(null); } };
+    let A = null, orig = null; try { A = w.__drive.renderer._animation; orig = A && A._animationLoop; } catch (e) {}
+    if (orig) A._animationLoop = (t, x) => { orig(t, x); if (!done) { done = true; A._animationLoop = orig; take(); } };
+    else w.requestAnimationFrame(() => { if (!done) { done = true; take(); } });
+    setTimeout(() => { if (!done) { done = true; if (orig) A._animationLoop = orig; take(); } }, 8000); });
+}
+async function lookRun(tok, i, n) {
+  const log = [], name = tok || 'normal'; g.src = 'about:blank'; await sleep(1500);
+  g.src = './index.html?b=' + Date.now() + `#drive-atlas-${LOOKCFG.spot}-tod${LOOKCFG.tod}-nodyn-notraffic-stats${LOOKCFG.extra}${tok ? '-' + tok : ''}`;
+  msg.textContent = `Picture ${i + 1} of ${n} (${name}): loading…`;
+  const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+    const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 300); if (log.length < 8 && !log.includes(m)) log.push(m); o(...a); };
+    w.addEventListener('error', (e) => log.length < 8 && log.push('onerror: ' + String(e.message).slice(0, 260))); } catch (e) {} };
+  const hk = setInterval(hook, 50);
+  try {
+    const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 400000) throw new Error("The game did not load (" + name + ")."); await sleep(500); }
+    const tt = performance.now(); let trees = false;
+    while (!trees) { try { const W = g.contentWindow.__drive.world; trees = !!(W.trees && W.trees()); } catch (e) {} if (trees || performance.now() - tt > 600000) break; msg.textContent = `Picture ${i + 1} of ${n} (${name}): waiting for the trees, ${Math.round((performance.now() - tt) / 1000)} s`; await sleep(1000); }
+    for (let s = LOOKCFG.settle; s > 0; s--) { msg.textContent = `Picture ${i + 1} of ${n} (${name}): settling, ${s} s`; await sleep(1000); }
+    let kmh = 0, cr = null;
+    if (LOOKCFG.move) { try { cr = g.contentWindow.__cruise; const D = g.contentWindow.__drive; if (cr) cr.start(D.veh); } catch (e) { log.push('cruise: ' + e.message); }
+      for (let s = 4; s > 0; s--) { msg.textContent = `Picture ${i + 1} of ${n} (${name}): driving, ${s} s`; await sleep(1000); } }
+    msg.textContent = `Picture ${i + 1} of ${n} (${name}): taking the picture`;
+    const img = await grab();
+    try { kmh = Math.round(g.contentWindow.__drive.veh.v.length() * 3.6); if (cr && cr.active) cr.stop('bench'); } catch (e) {}
+    const p = parse(perf()) || {}; let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-4).map((e) => String(e).slice(0, 260)); } catch (e) {}
+    return { name, img, trees, kmh, fps: p.fps, gl: p.gl, tier: p.tier, notes: [...errs.map((e) => 'game: ' + e), ...log] };
+  } finally { clearInterval(hk); }
+}
+if (MODE === 'look') (async () => {
+  const SPOT = LOOKCFG.spot;
+  const list = (Q.get('t') ?? ',octvelold,octlit,noaa,noprez,nosharpen').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')), runs = []; let fail = '';
+  t0 = performance.now(); const tot = list.length * (LOOKCFG.settle + 60); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  try { for (let i = 0; i < list.length; i++) runs.push(await lookRun(list[i], i, list.length)); } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const ok = runs.filter((r) => r.img);
+  // one crop for every run: given, or found on the first picture
+  let crop = LOOKCFG.crop;
+  const lum = (c, x, y, w, h) => lumaOf(c.getContext('2d').getImageData(x, y, w, h).data);
+  if (!crop && ok.length) { const c = ok[0].img; crop = autoCrop(lum(c, 0, 0, c.width, c.height), c.width, c.height); }
+  const lines = [];
+  for (const r of ok) { const [x, y, w, h] = crop, cw = Math.min(w, r.img.width - x), ch = Math.min(h, r.img.height - y); r.score = cw > 24 && ch > 24 ? haloScore(lum(r.img, x, y, cw, ch), cw, ch) : { n: 0, ring: 0, frac: 0, nl: 0, land: 0 }; }
+  // the composite: labelled zoomed crops, then the thumbnails
+  const Z = crop ? Math.max(1, Math.min(LOOKCFG.zoom, Math.floor(1800 / crop[2]))) : 1, CW = crop ? crop[2] * Z : 0, CH = crop ? crop[3] * Z : 0, LB = 56, TW = 600;
+  const th = ok.length ? Math.round(TW * ok[0].img.height / ok[0].img.width) : 0, cols = Math.max(1, Math.min(3, ok.length)), PW = Math.max(CW, cols * (TW + 12)) + 24;
+  const comp = document.createElement('canvas'); comp.width = PW; comp.height = 70 + ok.length * (LB + CH + 16) + Math.ceil(ok.length / cols) * (th + 50) + 20;
+  const x2 = comp.getContext('2d'); x2.fillStyle = '#0b0d10'; x2.fillRect(0, 0, comp.width, comp.height); x2.imageSmoothingEnabled = false;
+  x2.fillStyle = '#e8eaed'; x2.font = '600 26px system-ui,sans-serif'; x2.fillText(`Gridless look test @ ${LOOKCFG.spot} · tod ${LOOKCFG.tod}${LOOKCFG.move ? ' · moving' : ''} · crop ${crop ? crop.join(',') : '-'} ×${Z}`, 12, 42);
+  let yy = 70;
+  for (const r of ok) { x2.fillStyle = '#ff5a36'; x2.font = '700 40px system-ui,sans-serif'; x2.fillText(r.name, 12, yy + 42); x2.fillStyle = '#9aa3ad'; x2.font = '24px system-ui,sans-serif';
+    x2.fillText(`halo ${Math.round(r.score.frac * 100)}% (land ${Math.round(r.score.land * 100)}%) of ${r.score.n} edges`, 24 + x2.measureText(r.name).width * 1.7, yy + 40); yy += LB;
+    if (crop) x2.drawImage(r.img, crop[0], crop[1], crop[2], crop[3], 12, yy, CW, CH); yy += CH + 16; }
+  x2.imageSmoothingEnabled = true;
+  ok.forEach((r, k) => { const cx = 12 + (k % cols) * (TW + 12), cy = yy + Math.floor(k / cols) * (th + 50); x2.fillStyle = '#e8eaed'; x2.font = '600 26px system-ui,sans-serif'; x2.fillText(r.name, cx, cy + 30);
+    x2.drawImage(r.img, cx, cy + 40, TW, th); if (crop) { x2.strokeStyle = '#ff5a36'; x2.lineWidth = 2; const s = TW / r.img.width; x2.strokeRect(cx + crop[0] * s, cy + 40 + crop[1] * s, crop[2] * s, crop[3] * s); } });
+  for (const r of runs) lines.push(`${r.name}: halo ${r.score ? Math.round(r.score.frac * 100) + '% (land ' + Math.round(r.score.land * 100) + '%) of ' + r.score.n + ' edges, mean ring ' + r.score.ring.toFixed(1) : '-'} · ${r.fps} fps · ${r.kmh} km/h${r.trees ? '' : ' · TREES NOT LOADED'}${r.img ? '' : ' · NO PICTURE'}` + (r.notes.length ? '\n  ' + r.notes.join('\n  ') : ''));
+  const r0 = runs[0] || {}, txt = `GRIDLESS-LOOK @ ${LOOKCFG.spot} tod${LOOKCFG.tod}${LOOKCFG.move ? ' moving' : ''} · ${r0.tier || '?'} ${r0.gl ? 'WebGL2' : 'WebGPU'} · crop ${crop ? crop.join(',') : '-'} · picture ${ok[0] ? ok[0].img.width + 'x' + ok[0].img.height : '-'}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + lines.join('\n') + (fail ? '\n' + fail : '') + '\n(halo: share of dark tree edges with a pixel 1-2 px outside them 10+ levels brighter than the background 8-11 px out; compare the runs with each other. The far trees in the 6 Dec screenshot score 21%, land 52%; a headless WebGL2 picture at fest without the outline 2-13%, land 5-27%)\n' + navigator.userAgent;
+  document.body.style.overflow = 'auto'; const res = document.getElementById('res'); res.style.cssText = 'display:block;position:static;padding:16px'; document.getElementById('g').style.display = 'none';
+  document.getElementById('card').style.maxWidth = 'none';
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : 'Done'}</h1><div>Press Save picture and send it, or Copy result and paste it to Claude.</div><div style="margin:14px 0"><button id="sv">Save picture</button> <button id="cp">Copy result</button> <span id="ok"></span></div><textarea id="ta" readonly></textarea><div id="pic" style="margin-top:14px"></div>`;
+  document.getElementById('ta').value = txt; const im = new Image(); im.src = comp.toDataURL('image/png'); im.style.maxWidth = '100%'; document.getElementById('pic').append(im);
+  document.getElementById('sv').onclick = () => { const a = document.createElement('a'); a.download = `gridless-look-${LOOKCFG.spot}.png`; a.href = im.src; document.body.append(a); a.click(); a.remove(); };
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__look = { txt, crop, done: true };
+})(); else
 if (MODE === 'traffic') (async () => {
   const spots = (Q.get('spot') || 'fest,city').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')).filter(Boolean), secs = Math.max(20, Math.min(600, +(Q.get('secs') || 120))), parts = []; let fail = '';
   const toks = ['', ...(Q.get('t') ?? 'trafnowarm').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean)], list = spots.flatMap((s) => toks.map((t) => [s, t]));
