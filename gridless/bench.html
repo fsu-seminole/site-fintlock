@@ -35,6 +35,29 @@ async function one(label, hash, i) {
   const errs = (() => { try { return (g.contentWindow.__errs || []).length; } catch (e) { return 0; } })();
   return { label, fps: med(rs.map((r) => r.fps)), frame: med(rs.map((r) => r.frame)), gpu: med(rs.map((r) => r.gpu)), draws: med(rs.map((r) => r.draws)), gl: rs[0] && rs[0].gl, tier: rs[0] && rs[0].tier, errs, hidden: document.hidden };
 }
+const MODE = Q.get('mode') || '';
+async function prof(spot, i, n) {
+  g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${spot}-tod14-nodyn-stats-cpudbg`;
+  msg.textContent = `Spot ${i + 1} of ${n}: loading…`;
+  const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) throw new Error('The game did not load (' + spot + ').'); await sleep(500); }
+  for (let s = SETTLE; s > 0; s--) { msg.textContent = `Spot ${i + 1} of ${n}: settling, ${s} s`; await sleep(1000); }
+  msg.textContent = `Spot ${i + 1} of ${n}: measuring`;
+  const w = g.contentWindow, dts = []; let last = 0, on = true; const tick = (t) => { if (last) dts.push(t - last); last = t; if (on) w.requestAnimationFrame(tick); }; w.requestAnimationFrame(tick);
+  const lines = []; for (let k = 0; k < 4; k++) { await sleep(3000); lines.push(perf().replace(/\n/g, ' | ')); } on = false;
+  dts.sort((a, b) => a - b); const q = (f) => (dts.length ? dts[Math.min(dts.length - 1, Math.floor(dts.length * f))].toFixed(1) : '?');
+  const b = (lo, hi) => dts.filter((d) => d >= lo && d < hi).length;
+  return `== ${spot}: ${dts.length} frames in 12 s · interval ms p10 ${q(0.1)} p50 ${q(0.5)} p90 ${q(0.9)} p99 ${q(0.99)} max ${q(1)} · <12:${b(0, 12)} 12-20:${b(12, 20)} 20-30:${b(20, 30)} 30-45:${b(30, 45)} 45+:${b(45, 1e9)}\n` + lines.join('\n');
+}
+if (MODE === 'cpu') (async () => {
+  const spots = (Q.get('spot') || 'ashby,city,pinewood').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')), parts = []; let fail = '';
+  t0 = performance.now(); const tot = spots.length * (SETTLE + 26); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  try { for (let i = 0; i < spots.length; i++) parts.push(await prof(spots[i], i, spots.length)); } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const txt = `GRIDLESS-PROFILE · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') + '\n' + navigator.userAgent;
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+})(); else
 (async () => {
   const out = []; let fail = '';
   try { for (let i = 0; i < runs.length; i++) out.push(await one(runs[i][0], runs[i][1], i)); } catch (e) { fail = e.message; }
