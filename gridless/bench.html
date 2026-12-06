@@ -48,6 +48,33 @@ async function prof(spot, i, n) {
   const b = (lo, hi) => dts.filter((d) => d >= lo && d < hi).length;
   return `== ${spot}: ${dts.length} frames in 12 s · interval ms p10 ${q(0.1)} p50 ${q(0.5)} p90 ${q(0.9)} p99 ${q(0.99)} max ${q(1)} · <12:${b(0, 12)} 12-20:${b(12, 20)} 20-30:${b(20, 30)} 30-45:${b(30, 45)} 45+:${b(45, 1e9)}\n` + lines.join('\n');
 }
+// bench.html?mode=drive&t=a,b,c : AutoCruise for a minute with each token alone, watching for a black picture and errors
+async function drive(tok, i, n) {
+  const log = []; g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${SPOT}-tod14-nodyn-stats-cruisenow${tok ? '-' + tok : ''}`;
+  msg.textContent = `Drive ${i + 1} of ${n}: loading…`;
+  const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+    for (const k of ['error', 'warn']) { const o = w.console[k].bind(w.console); w.console[k] = (...a) => { const m = k + ': ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 300); if (log.length < 14 && !log.includes(m) && !/toNonIndexed|WebGPU is not available/.test(m)) log.push(m); o(...a); }; }
+    w.addEventListener('error', (e) => log.length < 12 && log.push('onerror: ' + String(e.message).slice(0, 260))); w.addEventListener('unhandledrejection', (e) => log.length < 12 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 260))); } catch (e) {} };
+  const hk = setInterval(hook, 50);
+  const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) { clearInterval(hk); throw new Error('The game did not load (' + (tok || 'normal') + ').'); } await sleep(500); }
+  const c2 = document.createElement('canvas'); c2.width = 32; c2.height = 18; const x2 = c2.getContext('2d', { willReadFrequently: true });
+  const luma = () => new Promise((res) => { const w = g.contentWindow; w.requestAnimationFrame(() => { try { const cv = g.contentDocument.querySelector('canvas'); x2.drawImage(cv, 0, 0, 32, 18); const d = x2.getImageData(0, 0, 32, 18).data; let m = 0; for (let k = 0; k < d.length; k += 4) m += d[k] + d[k + 1] + d[k + 2]; res(Math.round(m / (d.length / 4) / 3)); } catch (e) { res(-1); } }); setTimeout(() => res(-2), 3000); });
+  const ls = [], t1 = performance.now(); let black = -1, last = '';
+  for (let k = 0; k < 35; k++) { msg.textContent = `Drive ${i + 1} of ${n}: driving, ${70 - k * 2} s`; await sleep(2000); const l = await luma(); ls.push(l); last = perf() || last; if (black < 0 && l >= 0 && l < 4 && k > 2) black = Math.round((performance.now() - t1) / 1000); }
+  clearInterval(hk); let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-4).map((e) => String(e).slice(0, 260)); } catch (e) {}
+  const p = parse(last) || {}, pos = (/(-?\d+), ?(-?\d+)/.exec(last.split('\n').slice(-3).join(' ')) || [''])[0];
+  return `== ${tok || 'normal'}: ${black >= 0 ? 'BLACK after ' + black + ' s' : 'picture ok'} · brightness ${ls.join(' ')} · end ${p.fps} fps ${p.draws} draws\n` + [...errs.map((e) => 'game: ' + e), ...log].join('\n');
+}
+if (MODE === 'drive') (async () => {
+  const list = ['', ...((Q.get('t') || 'terrbatch,propbatch,hide0,roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean))], parts = []; let fail = '';
+  t0 = performance.now(); const tot = list.length * 95; setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  try { for (let i = 0; i < list.length; i++) parts.push(await drive(list[i], i, list.length)); } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const txt = `GRIDLESS-DRIVE @ ${SPOT}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') + '\n' + navigator.userAgent;
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+})(); else
 if (MODE === 'cpu') (async () => {
   const spots = (Q.get('spot') || 'ashby,city,pinewood').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')), parts = []; let fail = '';
   t0 = performance.now(); const tot = spots.length * (SETTLE + 26); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
