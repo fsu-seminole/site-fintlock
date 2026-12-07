@@ -267,15 +267,15 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let sky = skyAt(y, hz);
     let behind = c;
     let warm = vec3f(1.0, 0.6, 0.3);
-    // the body: half-height bh around a centre line that climbs toward the mouth
+    // the body: half-height bh around a level centre line, so it hangs parallel to the ground
     let bt = clamp((fq.x + 1.7) / 2.65, 0.0, 1.0);
     let bh = 0.06 + 0.235 * pow(bt, 0.75);
-    let byc = mix(0.2, -0.03, bt);
-    let bodyD = select(max(abs(fq.y - byc) - bh, fq.x - 0.95), length(fq - vec2f(-1.7, 0.2)) - 0.06, fq.x < -1.7);
-    // the mouth: a broad, flat ellipse tipped a little toward us
+    let byc = 0.0;
+    let bodyD = select(max(abs(fq.y - byc) - bh, fq.x - 0.95), length(fq - vec2f(-1.7, 0.0)) - 0.06, fq.x < -1.7);
+    // the mouth: a broad, flat ellipse
     let mr = vec2f(0.64, 0.3);
-    let md = fq - vec2f(0.95, -0.03);
-    let mp = vec2f(md.x * 0.9838 - md.y * 0.1790, md.x * 0.1790 + md.y * 0.9838);
+    let md = fq - vec2f(0.95, 0.0);
+    let mp = md;
     let el = length(mp / mr);
     let hd = min(bodyD, (el - 1.0) * mr.y);
     let far = smoothstep(-0.4, -1.7, fq.x);
