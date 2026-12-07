@@ -55,8 +55,8 @@
     U[8] = st.stars; U[9] = st.elev; U[10] = scr; U[11] = ptr;
     put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
     put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
-    // The freighter: about every two minutes it resolves out of the high haze exactly where it will hang, without
-    // moving at all: first a pale shape barely darker than the sky, then slowly solid. It holds station, then
+    // The freighter: about every two minutes it resolves out of the high haze close to where it will hang: first a
+    // pale shape barely darker than the sky, then slowly solid. It holds station, then
     // sinks back into the haze the same way. fa is how far it has come out of the haze (0 to 1).
     var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.55 : 0.6, hy = m ? 0.25 : 0.21, k;
     if (!still) {
@@ -64,7 +64,10 @@
       if (tau < 110) {
         k = Math.max(0, Math.min(1, tau / 26, (110 - tau) / 26));
         fa = k * k * k * (k * (k * 6 - 15) + 10);
-        fx = hx; fy = hy + Math.sin(tau * 0.3) * 0.003;
+        // it comes out of the haze just short of where it will hang and creeps the last little way, slower and
+        // slower, over most of a minute; when it leaves it creeps on the same way as it fades
+        var cr = Math.max(0, 1 - tau / 50), lv = Math.max(0, (tau - 84) / 26);
+        fx = hx - 0.045 * cr * cr * cr + 0.045 * lv * lv * lv; fy = hy + Math.sin(tau * 0.3) * 0.003;
       }
     }
     U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.17 : 0.25) * fs;
