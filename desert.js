@@ -253,10 +253,10 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c += vec3f(0.5, 0.58, 0.8) * exp(-md * 1.1) * 0.22 * abs(u.mn.z) * u.mn.w;
   }
 
-  // a vast hauler holding station high over the desert: a dark, plain, slightly flattened cylinder seen side-on,
-  // hollow, its open near end toward us and its far end lost in the haze. It is so high that it still catches
-  // the sun for a while after the ground has gone dark; at night it is a shape cut out of the stars, with a dim
-  // glow deep inside and small craft dropping from its hold.
+  // a vast hauler holding station high over the desert, seen from below and to one side: a wide, flattened tube
+  // that swells from a narrow far end, lost in the haze, to a huge open mouth at the near end. The mouth is a
+  // thick tiled rim around a hollow you can see clean through to the sky behind. It is so high that it still
+  // catches the sun for a while after the ground has gone dark.
   if (u.fr.z > 0.001) {
     let fc = vec2f(u.fr.x * aspect, u.fr.y);
     let fq = (vec2f(X, y) - fc) / u.fr.w;
@@ -265,60 +265,82 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let day = smoothstep(-6.0, 10.0, u.c.y);
     let nt = 1.0 - day;
     let sky = skyAt(y, hz);
+    let behind = c;
     let warm = vec3f(1.0, 0.6, 0.3);
-    // outline: a wide, flattened hull seen side-on, so long and low, a touch fuller amidships
-    let hh = 0.2 * (1.0 + 0.03 * (1.0 - fq.x * fq.x / 2.6));
-    // the near end is the rim of the cylinder seen at an angle, so the outline finishes in an ellipse, not a corner
-    let bd = abs(fq - vec2f(-0.09, 0.0)) - vec2f(1.46, hh - 0.05);
-    let mo = (fq - vec2f(1.42, 0.0)) / vec2f(0.17, hh);
-    let ml = length(mo);
-    let hd = min(length(max(bd, vec2f(0.0))) + min(max(bd.x, bd.y), 0.0) - 0.05, (ml - 1.0) * 0.17);
-    let far = smoothstep(-0.6, -1.6, fq.x);
+    // the body: half-height bh around a centre line that climbs toward the mouth
+    let bt = clamp((fq.x + 1.7) / 2.65, 0.0, 1.0);
+    let bh = 0.06 + 0.235 * pow(bt, 0.75);
+    let byc = mix(0.2, -0.03, bt);
+    let bodyD = select(max(abs(fq.y - byc) - bh, fq.x - 0.95), length(fq - vec2f(-1.7, 0.2)) - 0.06, fq.x < -1.7);
+    // the mouth: a broad, flat ellipse tipped a little toward us
+    let mr = vec2f(0.64, 0.3);
+    let md = fq - vec2f(0.95, -0.03);
+    let mp = vec2f(md.x * 0.9838 - md.y * 0.1790, md.x * 0.1790 + md.y * 0.9838);
+    let el = length(mp / mr);
+    let hd = min(bodyD, (el - 1.0) * mr.y);
+    let far = smoothstep(-0.4, -1.7, fq.x);
     let ship = smoothstep(aa * (1.0 + 7.0 * far), -aa, hd);
-    // round it: a cylinder's surface, lit by the sky from above, the sun from wherever it is, the sand from below
-    let v = clamp((fq.y + hh) / (2.0 * hh), 0.0, 1.0);
-    let ny = 2.0 * v - 1.0;
+    // light: the sky from above, the sun from wherever it is, the sand from below; the line of sunlight climbs
+    // off the hull as the sun sinks well below the horizon
+    let ny = clamp((fq.y - byc) / bh, -1.0, 1.0);
     let nz = sqrt(max(1.0 - ny * ny, 0.0));
     let sd = normalize(vec3f(sunP - fc, 0.5));
     let lam = max(ny * sd.y + nz * sd.z, 0.0);
-    // the line of sunlight climbs off the hull as the sun sinks well below the horizon
-    let tv = mix(-0.3, 1.2, smoothstep(-1.0, -9.5, u.c.y));
-    let sunlit = smoothstep(tv - 0.2, tv + 0.2, v) * smoothstep(-11.0, -8.0, u.c.y);
-    var sc = sky * (0.24 - 0.17 * ny) + vec3f(0.03, 0.036, 0.055) * nt * (0.7 - 0.5 * ny);
-    sc += u.sun.rgb * (0.34 + 0.4 * nt) * lam * sunlit;
-    sc += u.d1.rgb * 0.07 * smoothstep(0.3, 1.0, ny) * day;
-    // skin: faint lengthwise grain and a few seams, nothing regular
-    sc *= 1.0 + 0.1 * (fbm(vec2f(fq.x * 1.5, v * 40.0)) - 0.5);
-    let seam = min(min(abs(fq.x + 0.95), abs(fq.x + 0.22)), min(abs(fq.x - 0.41), abs(fq.x - 0.98)));
-    sc *= 1.0 - 0.16 * smoothstep(1.5 * px + 0.006, 0.0, seam);
+    let tv = mix(-1.3, 1.4, smoothstep(-1.0, -9.5, u.c.y));
+    let sunlit = smoothstep(tv - 0.3, tv + 0.3, ny) * smoothstep(-11.0, -8.0, u.c.y);
+    var sc = sky * (0.2 - 0.14 * ny) + vec3f(0.03, 0.036, 0.055) * nt * (0.7 - 0.5 * ny);
+    sc += u.sun.rgb * (0.3 + 0.4 * nt) * lam * sunlit;
+    sc += u.d1.rgb * 0.06 * smoothstep(0.3, 1.0, ny) * day;
+    // skin: courses of plating running its length, weathered unevenly
+    let row = (ny + 1.0) * 3.5;
+    let col = bt * 26.0 + 0.5 * floor(row);
+    let fwc = fwidth(col) + 0.02;
+    let plate = max(smoothstep(fwc * 1.5, 0.0, abs(fract(col) - 0.5) - 0.5 + fwc), smoothstep(0.12, 0.0, abs(fract(row) - 0.5) - 0.42));
+    sc *= (1.0 - 0.13 * plate) * (0.88 + 0.24 * fbm(vec2f(bt * 9.0, ny * 3.0 + 4.0)));
     // moon and starlight along the top edge
-    sc += vec3f(0.2, 0.24, 0.34) * smoothstep(0.07, 0.0, v) * nt * (0.55 + 0.45 * u.mn.w);
-    // after dark the hold is open along the belly: a long warm slot whose light creeps up the hull
-    let slot = smoothstep(0.1, 0.25, fq.x) * smoothstep(1.0, 0.85, fq.x);
-    sc += warm * nt * slot * (0.5 * smoothstep(0.9, 1.0, v) + 0.1 * smoothstep(0.45, 1.0, v));
-    // the open near end: a thick wall around a hollow, with a dim glow far inside that shows best after dark
-    let wall = sky * 0.42 + u.sun.rgb * 0.22 * sunlit * max(sd.z, 0.0);
-    let deep = (mo - vec2f(-0.25, 0.1)) / 0.8;
-    let hollow = sky * 0.05 + warm * exp(-dot(deep, deep) * 3.0) * (0.07 + 0.55 * nt) * (0.85 + 0.15 * sin(t * 0.4));
-    sc = mix(sc, wall, smoothstep(1.0 - 2.0 * px, 1.0 - 8.0 * px, ml));
-    sc = mix(sc, hollow, smoothstep(0.82, 0.82 - 8.0 * px, ml));
+    sc += vec3f(0.2, 0.24, 0.34) * smoothstep(-0.86, -1.0, ny) * nt * (0.55 + 0.45 * u.mn.w);
+    // the rim of the mouth: a thick wall of plating facing us, brighter than the flank
+    let ang = atan2(mp.y / mr.y, mp.x / mr.x);
+    let rimN = normalize(mp / (mr * mr));
+    let rimL = max(rimN.x * sd.x + rimN.y * sd.y, 0.0);
+    var wall = sky * 0.36 + vec3f(0.035, 0.04, 0.06) * nt + u.sun.rgb * (0.22 + 0.3 * rimL) * smoothstep(-11.0, -8.0, u.c.y);
+    let wcol = ang * 14.0 + 0.5 * floor(el * 9.0);
+    let fww = fwidth(wcol) + 0.03;
+    wall *= (1.0 - 0.16 * max(smoothstep(fww * 1.5, 0.0, abs(fract(wcol) - 0.5) - 0.5 + fww), smoothstep(0.14, 0.0, abs(fract(el * 9.0) - 0.5) - 0.4))) * (0.86 + 0.28 * fbm(vec2f(ang * 3.0, el * 5.0)));
+    // a hard thin line of light on the edge of the mouth, sunward by day, moonward by night
+    wall += (u.sun.rgb * 0.7 * rimL * smoothstep(-11.0, -8.0, u.c.y) + vec3f(0.3, 0.36, 0.5) * nt * (0.5 + 0.5 * u.mn.w) * max(-rimN.y, 0.0)) * smoothstep(1.0 - 5.0 * px / mr.y, 1.0 - 1.5 * px / mr.y, el);
+    sc = mix(sc, wall, smoothstep(1.0 - 1.0 * px / mr.y, 1.0 - 4.0 * px / mr.y, el));
+    // the hollow: dark inside, the far wall catching a little light, and a ring of berthed craft showing as small lamps
+    let ip = (mp - vec2f(-0.04, -0.016)) / (mr * 0.8);
+    let il = length(ip);
+    var hollow = sky * (0.04 + 0.1 * smoothstep(0.35, 1.0, il) * (0.5 - 0.5 * ip.y / max(il, 0.01)));
+    let la = atan2(ip.y, ip.x) * 2.5465;
+    let lamp = (fract(la) - 0.5) / max(fwidth(la), 0.001);
+    let lring = (il - 0.8) * mr.y * 0.8 / px;
+    hollow += warm * exp(-(lamp * lamp + lring * lring) * 1.3) * (0.03 + 0.4 * nt) * (0.7 + 0.3 * sin(t * 0.7 + floor(la) * 2.1));
+    sc = mix(sc, hollow, smoothstep(1.0, 1.0 - 4.0 * px / mr.y, il));
     // the far end is lost in the air, and there is air between us and all of it
     sc = mix(sc, sky, 0.45 * far);
     sc = mix(sc, sky, 0.12 + 0.22 * day);
+    // and straight through the middle, the sky on the other side
+    let tp = (mp - vec2f(-0.17, 0.02)) / (mr * 0.5);
+    sc = mix(sc, behind, smoothstep(1.0, 1.0 - 5.0 * px / mr.y, length(tp)));
     c = mix(c, sc, ship * u.fr.z);
     // the sun's glare still spills over it when it passes in front
     c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
-    // a faint shaft of light under the hold, and three small craft dropping slowly through it
-    let cq = fq - vec2f(0.56, hh);
-    let below = smoothstep(0.0, 0.05, cq.y);
-    c += warm * exp(-pow(cq.x / (0.4 + 0.25 * cq.y), 2.0)) * exp(-cq.y * 2.6) * below * (0.012 + 0.09 * nt) * u.fr.z;
+    // three escorts leave through the mouth and dive away toward the desert, each a small dark hull on a trail of fire
     for (var i = 0; i < 3; i++) {
-      let fi = f32(i);
-      let fp = fract(t * 0.02 + fi * 0.37);
-      let sp = (fq - vec2f(0.6 + 0.07 * fi - 0.16 * fp, hh + fp * 0.95)) / px;
-      let on = smoothstep(0.02, 0.12, fp) * (1.0 - smoothstep(0.65, 1.0, fp)) * u.fr.z;
-      c = mix(c, sky * 0.35, smoothstep(1.6, 0.8, length(sp * vec2f(0.6, 1.0))) * on);
-      c += warm * exp(-dot(sp, sp) * 0.45) * (0.25 + 0.75 * nt) * on;
+      let fp = fract(t * 0.04 + f32(i) * 0.31);
+      let ep = vec2f(0.82 + 0.95 * fp, 0.0 + 0.15 * fp + 1.5 * fp * fp);
+      let ev = normalize(vec2f(0.95, 0.15 + 3.0 * fp));
+      let er = (fq - ep) / (px * (0.55 + 0.5 * fp));
+      let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
+      let on = smoothstep(0.0, 0.08, fp) * (1.0 - smoothstep(0.7, 1.0, fp)) * u.fr.z;
+      let trail = exp(-eq.y * eq.y * 0.5) * smoothstep(-16.0, -3.0, eq.x) * step(eq.x, -2.0);
+      c += warm * trail * (0.35 + 0.5 * nt) * on;
+      c += vec3f(1.0, 0.85, 0.7) * exp(-dot(eq + vec2f(3.0, 0.0), eq + vec2f(3.0, 0.0)) * 0.5) * (0.5 + 0.5 * nt) * on;
+      let hull = max(abs(eq.x) / 4.0, abs(eq.y) / 1.5 + max(eq.x, 0.0) * 0.12);
+      c = mix(c, sky * 0.3 + vec3f(0.07, 0.06, 0.06) * nt, smoothstep(1.2, 0.8, hull) * on);
     }
   }
 
