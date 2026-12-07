@@ -224,7 +224,7 @@
     // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
     if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar|cgsubd\d)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=4f0b0d7cf8']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=0326d1c350']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -365,7 +365,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=4f0b0d7cf8") : (src ? "./js/main.js" : "./js/lab.min.js?v=5438af683d")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=0326d1c350") : (src ? "./js/main.js" : "./js/lab.min.js?v=3551a5c23c")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
