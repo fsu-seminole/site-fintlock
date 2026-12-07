@@ -325,10 +325,12 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let warm = vec3f(1.0, 0.6, 0.3);
     var ship = 0.0;
     if (abs(fq.x) < 2.0 && abs(fq.y) < 0.8) {
+      // rolled six degrees, near end up, so that the wide mouth does not make it look as if it is sagging
+      let fr2 = vec2f(fq.x * 0.9945 - fq.y * 0.1048, fq.x * 0.1048 + fq.y * 0.9945);
       let L = normalize(vec3f(sunP - fc, 0.3));
       let sunC = u.sun.rgb * smoothstep(-11.0, -8.0, u.c.y) * (1.0 + 0.6 * nt);
-      let acc = hauler(fq + vec2f(0.125, 0.375) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.375, 0.125) * px, L, sunC, sky, day)
-              + hauler(fq + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
+      let acc = hauler(fr2 + vec2f(0.125, 0.375) * px, L, sunC, sky, day) + hauler(fr2 + vec2f(-0.375, 0.125) * px, L, sunC, sky, day)
+              + hauler(fr2 + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fr2 + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
       ship = acc.a * 0.25;
       // there is air between us and all of it
       let sc = mix(acc.rgb / max(acc.a, 0.001), sky, 0.06 + 0.14 * day);
@@ -340,7 +342,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     // trail of fire. Nothing is ever drawn in front of the hauler itself.
     for (var i = 0; i < 3; i++) {
       let fp = fract(t * 0.04 + f32(i) * 0.31);
-      let ep = vec2f(1.0 + 0.95 * fp, 0.12 + 0.15 * fp + 1.5 * fp * fp);
+      let ep = vec2f(1.0 + 0.95 * fp, 0.02 + 0.15 * fp + 1.5 * fp * fp);
       let ev = normalize(vec2f(0.95, 0.15 + 3.0 * fp));
       let er = (fq - ep) / (px * (0.55 + 0.5 * fp));
       let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
