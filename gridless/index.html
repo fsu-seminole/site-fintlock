@@ -221,10 +221,19 @@
       w.postMessage({ bake: wantBake ? (toks.indexOf('bakerelold') >= 0 ? './data/atlas-world.png' : new URL('./data/atlas-world.png', location.href).href) : null, layers: true });
       if (!wantBake) window.__gen.bake = Promise.resolve(null);
     } catch (e) { window.__gen = null; if (wantBake) window.__bake = fetch('./data/atlas-world.png', { cache: 'force-cache' }).catch(function () { return null; }); }
-    // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for
-    if (toks.indexOf('proccar') < 0 && !toks.some(function (t) { return /^(zcar|cgsubd\d)$/.test(t); })) window.__heroTxt = fetch('./data/hero.txt').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
+    // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for.
+    // (7 Dec) Nor when the save names another car as the one last driven (a returning Kestrel, Morro or Lark driver: 2.3 MB
+    // raw, 1.2 MB brotli less); drive.js fetches it if the Serata is driven after all, and stops this download when the
+    // address names another car. The hidden old cars load as the Serata (js/carreg.js HIDDEN), so they still fetch it.
+    // A new player (no save) or a Serata driver gets exactly the request as before. '-herolazyold' = always, as before.
+    var heroSaved = null; if (toks.indexOf('herolazyold') < 0 && toks.indexOf('serata') < 0 && toks.indexOf('mcar') < 0) try { heroSaved = JSON.parse(localStorage.getItem('gridless-settings') || '{}').car; } catch (e) { heroSaved = null; }
+    var heroOther = typeof heroSaved === 'string' && heroSaved !== 'serata' && /^[a-z][a-z0-9]*$/.test(heroSaved) && (['kite', 'zenith', 'arcline', 'fjell', 'badger'].indexOf(heroSaved) < 0 || toks.indexOf('oldcars') >= 0);
+    if (toks.indexOf('proccar') < 0 && !heroOther && !toks.some(function (t) { return /^(zcar|cgsubd\d)$/.test(t); })) {
+      var heroAb = toks.indexOf('herolazyold') < 0 && typeof AbortController === 'function' ? new AbortController() : null; window.__heroAbort = heroAb;
+      window.__heroTxt = fetch('./data/hero.txt', heroAb ? { signal: heroAb.signal } : undefined).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
+    }
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=216ea3b02a']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=feee9387ab']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -365,7 +374,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=216ea3b02a") : (src ? "./js/main.js" : "./js/lab.min.js?v=9fdc30648b")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=feee9387ab") : (src ? "./js/main.js" : "./js/lab.min.js?v=8975454309")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
