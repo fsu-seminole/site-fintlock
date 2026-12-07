@@ -63,7 +63,7 @@
       else if (tau < 80) { fx = hx + Math.sin((tau - 30) * 0.12) * 0.004; fy = hy + Math.sin((tau - 30) * 0.35) * 0.004; fa = 1; }
       else if (tau < 105) { k = Math.pow((tau - 80) / 25, 3); fx = hx + k; fy = hy - 0.25 * k; fa = 1 - k; fs = 1 - 0.3 * k; }
     }
-    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.14 : 0.19) * fs;
+    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.17 : 0.25) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055;
     // The burrower: one pass every 40 s, on screen for 20 of them (half the time), running along the crest
@@ -169,6 +169,66 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
   return max(d.x, d.y);
 }
 
+// The hauler, as a real solid: a hollow, flattened, tapering tube (an elliptical cone, three times as wide as it
+// is deep, half as big at the far end), hanging level and turned 40 degrees toward us, seen from 18 degrees below.
+// One sample: where a straight line into the screen at q (the ship's own screen units) meets it, and how that
+// spot is lit. Returns colour and whether anything was hit.
+fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
+  let XS = vec3f(0.5628, 0.3905, 0.7286);   // across its width, in screen space (x right, y down, z away from us)
+  let YS = vec3f(0.2387, -0.9206, 0.3090);   // up through its thin axis
+  let ZS = vec3f(0.7914, 0.0000, -0.6113);   // along its length, toward the open mouth
+  let ia = vec2f(1.0 / 0.62, 1.0 / 0.2);
+  let h = 1.25;
+  let k0 = 0.75;
+  let k1 = 0.2;
+  let ov = vec3f(q, -20.0);
+  let o = vec3f(dot(ov, XS), dot(ov, YS), dot(ov, ZS));
+  let dd = vec3f(XS.z, YS.z, ZS.z);
+  let so = k0 + k1 * o.z;
+  let A = dot(dd.xy * ia, dd.xy * ia) - k1 * k1 * dd.z * dd.z;
+  let B = 2.0 * (dot(o.xy * ia, dd.xy * ia) - so * k1 * dd.z);
+  let C = dot(o.xy * ia, o.xy * ia) - so * so;
+  let disc = B * B - 4.0 * A * C;
+  if (disc < 0.0) { return vec4f(0.0); }
+  let sq = sqrt(disc);
+  let t1 = (-B - sq) / (2.0 * A);
+  let t2 = (-B + sq) / (2.0 * A);
+  let z1 = o.z + t1 * dd.z;
+  let z2 = o.z + t2 * dd.z;
+  if (z1 < -h || z2 > h) { return vec4f(0.0); }
+  var p = o + t1 * dd;
+  var kind = 0.0;   // 0 outer hull, 1 the rim of the mouth, 2 the inside wall
+  if (z1 > h) {
+    let pm = o + (h - o.z) / dd.z * dd;
+    if (length(pm.xy * ia) > 0.91) { p = pm; kind = 1.0; }
+    else if (z2 < -h) { return vec4f(0.0); }   // clean through both open ends
+    else { p = o + t2 * dd; kind = 2.0; }
+  }
+  var n = normalize(vec3f(p.x * ia.x * ia.x, p.y * ia.y * ia.y, -k1 * (k0 + k1 * p.z)));
+  if (kind > 1.5) { n = -n; }
+  if (kind > 0.5 && kind < 1.5) { n = vec3f(0.0, 0.0, 1.0); }
+  let nv = XS * n.x + YS * n.y + ZS * n.z;
+  let upv = -dot(nv, YS);   // +1 facing the ground, -1 facing the sky
+  let nt = 1.0 - day;
+  // hard light from the sun wherever it is (mostly behind it, so it is a dark mass with lit edges), a little sky
+  // from above, the sand's glow on its belly, and at night a cold light from high behind
+  var col = sky * (0.07 + 0.09 * (0.5 - 0.5 * upv)) + u.d1.rgb * 0.1 * (0.5 + 0.5 * upv) * day;
+  col += sunC * 0.6 * max(dot(nv, L), 0.0);
+  col += vec3f(0.045, 0.055, 0.085) * nt * (0.6 - 0.4 * upv);
+  col += vec3f(0.3, 0.36, 0.52) * nt * (0.6 + 0.4 * u.mn.w) * pow(max(dot(nv, normalize(vec3f(0.35, -0.75, 0.3))), 0.0), 1.5);
+  // plating in staggered courses, weathered
+  let th = atan2(p.y * ia.y, p.x * ia.x);
+  let row = th * 4.5;
+  let cl = p.z * 9.0 + 0.5 * floor(row);
+  let seam = max(smoothstep(0.42, 0.5, abs(fract(cl) - 0.5)), smoothstep(0.4, 0.5, abs(fract(row) - 0.5)));
+  col *= (1.0 - 0.14 * seam * step(kind, 0.5)) * (0.84 + 0.32 * fbm(vec2f(p.z * 3.0, th * 2.0)));
+  if (kind > 1.5) { col *= mix(0.12, 0.5, smoothstep(-h, h, p.z)); }
+  if (kind > 0.5 && kind < 1.5) { col = col * 1.5 + sunC * 0.25 * max(dot(nv, L) + 0.4, 0.0) + vec3f(0.22, 0.26, 0.38) * nt * (0.6 + 0.4 * u.mn.w); }
+  // its far end is a long way farther off than its near end
+  col = mix(col, sky, 0.26 * (1.0 - (p.z + h) / (2.0 * h)));
+  return vec4f(col, 1.0);
+}
+
 // How much the catch arc is in play: 0 with no catch, rising as the head climbs out, gone once the tail is under.
 fn arcOn() -> f32 {
   let span = 0.4 * clamp(u.a.x / u.a.y / 1.2, 0.6, 1.0);
@@ -253,89 +313,38 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c += vec3f(0.5, 0.58, 0.8) * exp(-md * 1.1) * 0.22 * abs(u.mn.z) * u.mn.w;
   }
 
-  // a vast hauler holding station high over the desert, seen from below and to one side: a wide, flattened tube
-  // that swells from a narrow far end, lost in the haze, to a huge open mouth at the near end. The mouth is a
-  // thick tiled rim around a hollow you can see clean through to the sky behind. It is so high that it still
-  // catches the sun for a while after the ground has gone dark.
+  // a vast hauler holding station high over the desert (see hauler() above), four samples a pixel for clean edges.
+  // It is so high that it still catches the sun for a while after the ground has gone dark.
   if (u.fr.z > 0.001) {
     let fc = vec2f(u.fr.x * aspect, u.fr.y);
     let fq = (vec2f(X, y) - fc) / u.fr.w;
     let px = 1.0 / (res.y * u.fr.w);
-    let aa = 1.5 * px;
     let day = smoothstep(-6.0, 10.0, u.c.y);
     let nt = 1.0 - day;
     let sky = skyAt(y, hz);
-    let behind = c;
     let warm = vec3f(1.0, 0.6, 0.3);
-    // the body: half-height bh around a level centre line, so it hangs parallel to the ground
-    let bt = clamp((fq.x + 1.7) / 2.65, 0.0, 1.0);
-    let bh = 0.06 + 0.235 * pow(bt, 0.75);
-    let byc = 0.0;
-    let bodyD = select(max(abs(fq.y - byc) - bh, fq.x - 0.95), length(fq - vec2f(-1.7, 0.0)) - 0.06, fq.x < -1.7);
-    // the mouth: a broad, flat ellipse
-    let mr = vec2f(0.64, 0.3);
-    let md = fq - vec2f(0.95, 0.0);
-    let mp = md;
-    let el = length(mp / mr);
-    let hd = min(bodyD, (el - 1.0) * mr.y);
-    let far = smoothstep(-0.4, -1.7, fq.x);
-    let ship = smoothstep(aa * (1.0 + 7.0 * far), -aa, hd);
-    // light: the sky from above, the sun from wherever it is, the sand from below; the line of sunlight climbs
-    // off the hull as the sun sinks well below the horizon
-    let ny = clamp((fq.y - byc) / bh, -1.0, 1.0);
-    let nz = sqrt(max(1.0 - ny * ny, 0.0));
-    let sd = normalize(vec3f(sunP - fc, 0.5));
-    let lam = max(ny * sd.y + nz * sd.z, 0.0);
-    let tv = mix(-1.3, 1.4, smoothstep(-1.0, -9.5, u.c.y));
-    let sunlit = smoothstep(tv - 0.3, tv + 0.3, ny) * smoothstep(-11.0, -8.0, u.c.y);
-    var sc = sky * (0.2 - 0.14 * ny) + vec3f(0.03, 0.036, 0.055) * nt * (0.7 - 0.5 * ny);
-    sc += u.sun.rgb * (0.3 + 0.4 * nt) * lam * sunlit;
-    sc += u.d1.rgb * 0.06 * smoothstep(0.3, 1.0, ny) * day;
-    // skin: courses of plating running its length, weathered unevenly
-    let row = (ny + 1.0) * 3.5;
-    let col = bt * 26.0 + 0.5 * floor(row);
-    let fwc = fwidth(col) + 0.02;
-    let plate = max(smoothstep(fwc * 1.5, 0.0, abs(fract(col) - 0.5) - 0.5 + fwc), smoothstep(0.12, 0.0, abs(fract(row) - 0.5) - 0.42));
-    sc *= (1.0 - 0.13 * plate) * (0.88 + 0.24 * fbm(vec2f(bt * 9.0, ny * 3.0 + 4.0)));
-    // moon and starlight along the top edge
-    sc += vec3f(0.2, 0.24, 0.34) * smoothstep(-0.86, -1.0, ny) * nt * (0.55 + 0.45 * u.mn.w);
-    // the rim of the mouth: a thick wall of plating facing us, brighter than the flank
-    let ang = atan2(mp.y / mr.y, mp.x / mr.x);
-    let rimN = normalize(mp / (mr * mr));
-    let rimL = max(rimN.x * sd.x + rimN.y * sd.y, 0.0);
-    var wall = sky * 0.36 + vec3f(0.035, 0.04, 0.06) * nt + u.sun.rgb * (0.22 + 0.3 * rimL) * smoothstep(-11.0, -8.0, u.c.y);
-    let wcol = ang * 14.0 + 0.5 * floor(el * 9.0);
-    let fww = fwidth(wcol) + 0.03;
-    wall *= (1.0 - 0.16 * max(smoothstep(fww * 1.5, 0.0, abs(fract(wcol) - 0.5) - 0.5 + fww), smoothstep(0.14, 0.0, abs(fract(el * 9.0) - 0.5) - 0.4))) * (0.86 + 0.28 * fbm(vec2f(ang * 3.0, el * 5.0)));
-    // a hard thin line of light on the edge of the mouth, sunward by day, moonward by night
-    wall += (u.sun.rgb * 0.7 * rimL * smoothstep(-11.0, -8.0, u.c.y) + vec3f(0.3, 0.36, 0.5) * nt * (0.5 + 0.5 * u.mn.w) * max(-rimN.y, 0.0)) * smoothstep(1.0 - 5.0 * px / mr.y, 1.0 - 1.5 * px / mr.y, el);
-    sc = mix(sc, wall, smoothstep(1.0 - 1.0 * px / mr.y, 1.0 - 4.0 * px / mr.y, el));
-    // the hollow: dark inside, the far wall catching a little light, and a ring of berthed craft showing as small lamps
-    let ip = (mp - vec2f(-0.04, -0.016)) / (mr * 0.8);
-    let il = length(ip);
-    var hollow = sky * (0.04 + 0.1 * smoothstep(0.35, 1.0, il) * (0.5 - 0.5 * ip.y / max(il, 0.01)));
-    let la = atan2(ip.y, ip.x) * 2.5465;
-    let lamp = (fract(la) - 0.5) / max(fwidth(la), 0.001);
-    let lring = (il - 0.8) * mr.y * 0.8 / px;
-    hollow += warm * exp(-(lamp * lamp + lring * lring) * 1.3) * (0.03 + 0.4 * nt) * (0.7 + 0.3 * sin(t * 0.7 + floor(la) * 2.1));
-    sc = mix(sc, hollow, smoothstep(1.0, 1.0 - 4.0 * px / mr.y, il));
-    // the far end is lost in the air, and there is air between us and all of it
-    sc = mix(sc, sky, 0.45 * far);
-    sc = mix(sc, sky, 0.12 + 0.22 * day);
-    // and straight through the middle, the sky on the other side
-    let tp = (mp - vec2f(-0.17, 0.02)) / (mr * 0.5);
-    sc = mix(sc, behind, smoothstep(1.0, 1.0 - 5.0 * px / mr.y, length(tp)));
-    c = mix(c, sc, ship * u.fr.z);
-    // the sun's glare still spills over it when it passes in front
-    c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
-    // three escorts leave through the mouth and dive away toward the desert, each a small dark hull on a trail of fire
+    var ship = 0.0;
+    if (abs(fq.x) < 2.0 && abs(fq.y) < 0.8) {
+      let L = normalize(vec3f(sunP - fc, 0.3));
+      let sunC = u.sun.rgb * smoothstep(-11.0, -8.0, u.c.y) * (1.0 + 0.6 * nt);
+      let acc = hauler(fq + vec2f(0.125, 0.375) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.375, 0.125) * px, L, sunC, sky, day)
+              + hauler(fq + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
+      ship = acc.a * 0.25;
+      // there is air between us and all of it
+      let sc = mix(acc.rgb / max(acc.a, 0.001), sky, 0.06 + 0.14 * day);
+      c = mix(c, sc, ship * u.fr.z);
+      // the sun's glare still spills over it when it passes in front
+      c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
+    }
+    // three escorts come out from behind its near end and dive away toward the desert, each a small dark hull on a
+    // trail of fire. Nothing is ever drawn in front of the hauler itself.
     for (var i = 0; i < 3; i++) {
       let fp = fract(t * 0.04 + f32(i) * 0.31);
-      let ep = vec2f(0.82 + 0.95 * fp, 0.0 + 0.15 * fp + 1.5 * fp * fp);
+      let ep = vec2f(1.0 + 0.95 * fp, 0.12 + 0.15 * fp + 1.5 * fp * fp);
       let ev = normalize(vec2f(0.95, 0.15 + 3.0 * fp));
       let er = (fq - ep) / (px * (0.55 + 0.5 * fp));
       let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
-      let on = smoothstep(0.0, 0.08, fp) * (1.0 - smoothstep(0.7, 1.0, fp)) * u.fr.z;
+      let on = smoothstep(0.0, 0.08, fp) * (1.0 - smoothstep(0.7, 1.0, fp)) * u.fr.z * (1.0 - ship);
       let trail = exp(-eq.y * eq.y * 0.5) * smoothstep(-16.0, -3.0, eq.x) * step(eq.x, -2.0);
       c += warm * trail * (0.35 + 0.5 * nt) * on;
       c += vec3f(1.0, 0.85, 0.7) * exp(-dot(eq + vec2f(3.0, 0.0), eq + vec2f(3.0, 0.0)) * 0.5) * (0.5 + 0.5 * nt) * on;
@@ -482,11 +491,12 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   if (u.ex.x > 0.001) {
     for (var i = 0; i < 2; i++) {
       let fi = f32(i);
-      // each keeps to its own half of the desert, working back and forth across it, light leading the way
+      // each keeps to its own half of the desert, working back and forth across it, light leading the way, and
+      // stays below the hauler while it is overhead
       let pp = t * (0.07 - 0.015 * fi) + 1.0 + 2.3 * fi;
       let vel = cos(pp);
       let dir = select(-1.0, 1.0, vel >= 0.0);
-      let cp = vec2f((0.21 + 0.58 * fi + 0.23 * sin(pp)) * aspect, hz - 0.13 - 0.05 * fi + sin(t * 0.6 + fi * 2.0) * 0.006);
+      let cp = vec2f((0.21 + 0.58 * fi + 0.23 * sin(pp)) * aspect, max(hz - 0.13 - 0.05 * fi, mix(0.0, u.fr.y + 0.36 * u.fr.w + 0.03 + 0.03 * fi, step(0.001, u.fr.z))) + sin(t * 0.6 + fi * 2.0) * 0.006);
       let r = vec2f(X, y) - cp;
       let ang = sin(t * 0.5 + fi * 1.7) * 0.42 + vel * 0.25;
       let bd = vec2f(sin(ang), cos(ang));
