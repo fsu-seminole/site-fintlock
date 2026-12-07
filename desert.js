@@ -199,22 +199,28 @@ fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
   if (z1 < -h || z2 > h) { return vec4f(0.0); }
   var p = o + t1 * dd;
   var kind = 0.0;   // 0 outer hull, 1 the rim of the mouth, 2 the inside wall
+  var lip = 0.0;    // across the rim: 0 at its inner edge, 1 at its outer edge
   if (z1 > h) {
     let pm = o + (h - o.z) / dd.z * dd;
-    if (length(pm.xy * ia) > 0.91) { p = pm; kind = 1.0; }
+    let pr = length(pm.xy * ia);
+    if (pr > 0.94) { p = pm; kind = 1.0; lip = smoothstep(0.94, 1.0, pr); }
     else if (z2 < -h) { return vec4f(0.0); }   // clean through both open ends
     else { p = o + t2 * dd; kind = 2.0; }
   }
   var n = normalize(vec3f(p.x * ia.x * ia.x, p.y * ia.y * ia.y, -k1 * (k0 + k1 * p.z)));
   if (kind > 1.5) { n = -n; }
-  if (kind > 0.5 && kind < 1.5) { n = vec3f(0.0, 0.0, 1.0); }
+  // the rim is a rounded lip, so it turns from facing out of the mouth to facing outward
+  if (kind > 0.5 && kind < 1.5) { n = normalize(mix(vec3f(0.0, 0.0, 1.0), n, lip * 0.85)); }
   let nv = XS * n.x + YS * n.y + ZS * n.z;
   let upv = -dot(nv, YS);   // +1 facing the ground, -1 facing the sky
   let nt = 1.0 - day;
   // hard light from the sun wherever it is (mostly behind it, so it is a dark mass with lit edges), a little sky
   // from above, the sand's glow on its belly, and at night a cold light from high behind
-  var col = sky * (0.07 + 0.09 * (0.5 - 0.5 * upv)) + u.d1.rgb * 0.1 * (0.5 + 0.5 * upv) * day;
-  col += sunC * 0.6 * max(dot(nv, L), 0.0);
+  var col = sky * (0.1 + 0.09 * (0.5 - 0.5 * upv)) + u.d1.rgb * 0.1 * (0.5 + 0.5 * upv) * day;
+  let lam = max(dot(nv, L), 0.0);
+  // sunlight does not reach far inside; on the hull it also draws a hard bright line where the surface turns away
+  col += sunC * 0.6 * lam * select(1.0, 0.08, kind > 1.5);
+  col += sunC * 0.5 * pow(1.0 - abs(nv.z), 4.0) * lam * step(kind, 0.5);
   col += vec3f(0.045, 0.055, 0.085) * nt * (0.6 - 0.4 * upv);
   col += vec3f(0.3, 0.36, 0.52) * nt * (0.6 + 0.4 * u.mn.w) * pow(max(dot(nv, normalize(vec3f(0.35, -0.75, 0.3))), 0.0), 1.5);
   // plating in staggered courses, weathered
@@ -222,9 +228,12 @@ fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
   let row = th * 4.5;
   let cl = p.z * 9.0 + 0.5 * floor(row);
   let seam = max(smoothstep(0.42, 0.5, abs(fract(cl) - 0.5)), smoothstep(0.4, 0.5, abs(fract(row) - 0.5)));
-  col *= (1.0 - 0.14 * seam * step(kind, 0.5)) * (0.84 + 0.32 * fbm(vec2f(p.z * 3.0, th * 2.0)));
-  if (kind > 1.5) { col *= mix(0.12, 0.5, smoothstep(-h, h, p.z)); }
-  if (kind > 0.5 && kind < 1.5) { col = col * 1.5 + sunC * 0.25 * max(dot(nv, L) + 0.4, 0.0) + vec3f(0.22, 0.26, 0.38) * nt * (0.6 + 0.4 * u.mn.w); }
+  col *= (1.0 - 0.25 * seam * step(kind, 0.5) * min(lam * 3.0, 1.0)) * (0.7 + 0.6 * fbm(vec2f(p.z * 6.0, th * 5.0)));
+  // a few stepped ridges round the blunt far end
+  col *= 1.0 - 0.3 * step(0.7, fract(p.z * 7.0)) * step(p.z, -h + 0.4) * step(kind, 0.5);
+  if (kind > 1.5) { col = col * mix(0.03, 0.18, smoothstep(-h, h, p.z)) + sky * 0.04 * smoothstep(h - 0.5, h, p.z); }
+  // the rim stays just visible all round, and the arc of it that faces the light flashes
+  if (kind > 0.5 && kind < 1.5) { col += sky * 0.13 + vec3f(0.075, 0.09, 0.13) * nt + sunC * 1.2 * pow(lam, 3.0) + vec3f(0.3, 0.36, 0.52) * nt * (0.6 + 0.4 * u.mn.w) * pow(max(dot(nv, normalize(vec3f(0.35, -0.75, 0.3))), 0.0), 2.0); }
   // its far end is a long way farther off than its near end
   col = mix(col, sky, 0.26 * (1.0 - (p.z + h) / (2.0 * h)));
   return vec4f(col, 1.0);
@@ -347,10 +356,10 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
       let on = smoothstep(0.0, 0.08, fp) * (1.0 - smoothstep(0.7, 1.0, fp)) * u.fr.z * (1.0 - ship);
       let trail = exp(-eq.y * eq.y * 0.5) * smoothstep(-16.0, -3.0, eq.x) * step(eq.x, -2.0);
-      c += warm * trail * (0.35 + 0.5 * nt) * on;
+      c += warm * trail * (0.6 + 0.4 * nt) * on;
       c += vec3f(1.0, 0.85, 0.7) * exp(-dot(eq + vec2f(3.0, 0.0), eq + vec2f(3.0, 0.0)) * 0.5) * (0.5 + 0.5 * nt) * on;
       let hull = max(abs(eq.x) / 4.0, abs(eq.y) / 1.5 + max(eq.x, 0.0) * 0.12);
-      c = mix(c, sky * 0.3 + vec3f(0.07, 0.06, 0.06) * nt, smoothstep(1.2, 0.8, hull) * on);
+      c = mix(c, sky * 0.3 + vec3f(0.07, 0.06, 0.06) * nt, smoothstep(1.4, 0.6, hull) * on);
     }
   }
 
