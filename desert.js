@@ -56,14 +56,14 @@
     put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
     put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
     // The freighter: about every two minutes it comes out of the haze, sliding in dead level from the left and
-    // easing to a stop, holds station, then slides on to the right and is lost in the haze again. Same size and
+    // easing gently both into the move and out of it, holds station, then slides on to the right and is lost in the haze again. Same size and
     // height throughout.
     var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.55 : 0.6, hy = m ? 0.25 : 0.21, k;
     if (!still) {
       var tau = (t + 120) % 130;
-      if (tau < 30) { k = 1 - Math.pow(1 - tau / 30, 3); fx = hx - 0.3 * (1 - k); fy = hy; k = Math.min(1, tau / 12); fa = k * k * (3 - 2 * k); }
-      else if (tau < 80) { fx = hx + Math.sin((tau - 30) * 0.12) * 0.004; fy = hy + Math.sin((tau - 30) * 0.35) * 0.004; fa = 1; }
-      else if (tau < 105) { k = (tau - 80) / 25; fx = hx + 0.35 * k * k * k; fy = hy; k = Math.max(0, (tau - 88) / 17); fa = 1 - k * k * (3 - 2 * k); }
+      if (tau < 38) { k = tau / 38; k = k * k * k * (k * (k * 6 - 15) + 10); fx = hx - 0.2 * (1 - k); fy = hy; k = Math.min(1, tau / 22); fa = k * k * (3 - 2 * k); }
+      else if (tau < 84) { k = Math.min(1, (tau - 38) / 8); fx = hx; fy = hy + Math.sin((tau - 38) * 0.3) * 0.003 * k * k; fa = 1; }
+      else if (tau < 112) { k = (tau - 84) / 28; fx = hx + 0.3 * k * k * k; fy = hy; k = Math.max(0, (tau - 92) / 20); fa = 1 - k * k * (3 - 2 * k); }
     }
     U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.17 : 0.25) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
@@ -348,23 +348,23 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       // the sun's glare still spills over it when it passes in front
       c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
     }
-    // unloading: every so often a dozen or so small craft pour out of its mouth together, no more than points of
-    // light at this distance, spread out as they sink toward the desert, and fade long before they get there
+    // unloading: every half minute a dozen or so small craft leave its mouth one after another, no more than points
+    // of light at this distance, and sink slowly toward the desert, spreading and fading out as they near it
     if (fq.x > 0.5 && fq.x < 3.2 && fq.y > -0.4 && fq.y < 2.4) {
-      let wave = fract(t / 17.0) * 17.0;
+      let wave = fract(t / 30.0) * 30.0;
       for (var i = 0; i < 13; i++) {
         let fi = f32(i);
         let h1 = hash(vec2f(fi, 3.7));
         let h2 = hash(vec2f(fi, 9.1));
         let h3 = hash(vec2f(fi, 15.3));
-        let fp = clamp((wave - h1 * 2.2) / (9.0 + 4.0 * h2), 0.0, 1.0);
-        let out = 1.0 - exp(-3.0 * fp);
-        let fall = pow(fp, 1.7);
-        let ep = vec2f(0.82 + 0.2 * h2 + (0.45 + 0.5 * h3) * out + (h2 - 0.3) * 0.7 * fp, (h3 - 0.5) * 0.14 + 0.06 * out + (1.2 + 0.9 * h1) * fall);
-        let ev = normalize(vec2f((0.45 + 0.5 * h3) * 3.0 * exp(-3.0 * fp) + (h2 - 0.3) * 0.7, 0.18 * exp(-3.0 * fp) + (1.2 + 0.9 * h1) * 1.7 * pow(max(fp, 0.001), 0.7)));
+        let fp = clamp((wave - h1 * 4.5) / (20.0 + 5.0 * h2), 0.0, 1.0);
+        let out = 1.0 - exp(-1.6 * fp);
+        let fall = pow(fp, 1.5);
+        let ep = vec2f(0.84 + 0.2 * h2 + (0.3 + 0.35 * h3) * out + (h2 - 0.3) * 0.5 * fp, (h3 - 0.5) * 0.14 + 0.05 * out + (1.3 + 0.6 * h1) * fall);
+        let ev = normalize(vec2f((0.3 + 0.35 * h3) * 1.6 * exp(-1.6 * fp) + (h2 - 0.3) * 0.5, 0.08 * exp(-1.6 * fp) + (1.3 + 0.6 * h1) * 1.5 * sqrt(fp)));
         let er = (fq - ep) / px;
         let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
-        let on = smoothstep(0.0, 0.05, fp) * (1.0 - smoothstep(0.5, 1.0, fp)) * u.fr.z * smoothstep(0.985, 1.0, u.fr.z);
+        let on = smoothstep(0.0, 0.04, fp) * (1.0 - smoothstep(0.45, 1.0, fp)) * u.fr.z * smoothstep(0.985, 1.0, u.fr.z);
         // a bright point with a short faint streak behind it, so it reads as something moving, not a star
         let glow = exp(-dot(eq, eq) * 0.6) + 0.4 * exp(-eq.y * eq.y * 0.8) * smoothstep(-8.0, 0.0, eq.x) * step(eq.x, 0.0);
         c = mix(c, sky * 0.45, clamp(glow, 0.0, 1.0) * 0.5 * day * on);
