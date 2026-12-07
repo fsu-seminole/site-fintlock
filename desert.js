@@ -170,14 +170,14 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
 }
 
 // The hauler, as a real solid: a hollow, flattened, tapering tube (an elliptical cone, three times as wide as it
-// is deep, half as big at the far end), hanging level and turned 48 degrees toward us, seen side-on (from 2 degrees above), so
+// is deep, half as big at the far end), hanging level and turned 48 degrees toward us, seen side-on (1 degree below), so
 // its mouth shows as a wide, flat, level ellipse.
 // One sample: where a straight line into the screen at q (the ship's own screen units) meets it, and how that
 // spot is lit. Returns colour and whether anything was hit.
 fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
-  let XS = vec3f(0.7417, -0.0521, 0.6687);   // across its width, in screen space (x right, y down, z away from us)
-  let YS = vec3f(-0.0387, -0.9986, -0.0349);   // up through its thin axis
-  let ZS = vec3f(0.6696, 0.0000, -0.7427);   // along its length, toward the open mouth
+  let XS = vec3f(0.7428, 0.0261, 0.6690);   // across its width, in screen space (x right, y down, z away from us)
+  let YS = vec3f(0.0194, -0.9997, 0.0175);   // up through its thin axis
+  let ZS = vec3f(0.6693, 0.0000, -0.7430);   // along its length, toward the open mouth
   let ia = vec2f(1.0 / 0.62, 1.0 / 0.2);
   let h = 1.45;
   let k0 = 0.75;
