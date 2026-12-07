@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gridless · Garage</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; overscroll-behavior: none; }
+  body { font: 500 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f1ed; -webkit-user-select: none; user-select: none; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #cv:active { cursor: grabbing; }
+  #veil { position: fixed; inset: 0; background: #0b0c0e; display: grid; place-items: center; letter-spacing: .28em; font-size: 12px; color: #9a9da3; transition: opacity .6s; }
+  #veil.gone { opacity: 0; pointer-events: none; }
+  #card { position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 20px 13px; min-width: 200px; text-align: center;
+    background: rgba(14, 15, 17, .78); border-top: 2px solid #ff9a2e; border-radius: 3px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #cname { font-size: 18px; font-weight: 650; letter-spacing: .02em; }
+  #ccls { margin-top: 2px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: #b9bbc0; }
+  #keys { position: fixed; left: max(16px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(242, 241, 237, .72); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+  #keys b { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid rgba(242, 241, 237, .5); border-radius: 3px; font-weight: 600; }
+  #keys span { margin-right: 16px; }
+  #stats { position: fixed; right: 10px; top: 10px; max-width: 70vw; font: 11px/1.4 ui-monospace, Consolas, monospace; color: #dfe; background: rgba(0, 0, 0, .55); padding: 4px 8px; border-radius: 3px; }
+  #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; padding: 14px 18px; background: #2a1414; border: 1px solid #a33; border-radius: 4px; }
+  .touch-only { display: none; } @media (pointer: coarse) { .touch-only { display: inline; } .key-only { display: none; } }
+  body.shot #keys, body.shot #card, body.shot #stats { display: none; }
+</style>
+<script>
+  // the same import map as index.html: three.js r186 from jsDelivr (minified builds)
+  (function () {
+    var V = 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/', imports = {
+      'three': V + 'three.webgpu.min.js', 'three/webgpu': V + 'three.webgpu.min.js', 'three/tsl': V + 'three.tsl.min.js',
+      'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/' };
+    imports[V + 'three.core.js'] = V + 'three.core.min.js';
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify({ imports: imports }); document.currentScript.after(im);
+  })();
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="keys"><span class="key-only"><b>W A S D</b>Walk</span><span class="key-only"><b>Drag</b>Look</span><span class="key-only"><b>Shift</b>Faster</span><span class="touch-only">Left Side · Walk</span><span class="touch-only">Right Side · Look</span></div>
+<div id="card" hidden><div id="cname"></div><div id="ccls"></div></div>
+<div id="stats" hidden></div>
+<div id="msg" hidden></div>
+<div id="veil">GARAGE</div>
+<script>
+  // '#...-src' loads the sources; otherwise the bundle (tools: esbuild js/homepage.js -> js/home.min.js)
+  (function () { var s = document.createElement('script'); s.type = 'module'; s.src = /(^#|-)src(-|$)/.test(location.hash) ? './js/homepage.js' : './js/home.min.js'; document.body.appendChild(s); })();
+</script>
+</body>
+</html>
