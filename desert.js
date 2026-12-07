@@ -266,13 +266,13 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let nt = 1.0 - day;
     let sky = skyAt(y, hz);
     let warm = vec3f(1.0, 0.6, 0.3);
-    // outline: a rounded slab, a touch fuller amidships
-    let hh = 0.3 * (1.0 + 0.03 * (1.0 - fq.x * fq.x / 2.6));
+    // outline: a wide, flattened hull seen side-on, so long and low, a touch fuller amidships
+    let hh = 0.2 * (1.0 + 0.03 * (1.0 - fq.x * fq.x / 2.6));
     // the near end is the rim of the cylinder seen at an angle, so the outline finishes in an ellipse, not a corner
-    let bd = abs(fq - vec2f(-0.07, 0.0)) - vec2f(1.48, hh - 0.05);
-    let mo = (fq - vec2f(1.46, 0.0)) / vec2f(0.12, hh);
+    let bd = abs(fq - vec2f(-0.09, 0.0)) - vec2f(1.46, hh - 0.05);
+    let mo = (fq - vec2f(1.42, 0.0)) / vec2f(0.17, hh);
     let ml = length(mo);
-    let hd = min(length(max(bd, vec2f(0.0))) + min(max(bd.x, bd.y), 0.0) - 0.05, (ml - 1.0) * 0.12);
+    let hd = min(length(max(bd, vec2f(0.0))) + min(max(bd.x, bd.y), 0.0) - 0.05, (ml - 1.0) * 0.17);
     let far = smoothstep(-0.6, -1.6, fq.x);
     let ship = smoothstep(aa * (1.0 + 7.0 * far), -aa, hd);
     // round it: a cylinder's surface, lit by the sky from above, the sun from wherever it is, the sand from below

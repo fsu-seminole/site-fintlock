@@ -142,7 +142,21 @@ HOME = f"""
       <article class="tile t-proj t-plants" data-spot>
         <a class="cover" href="{PLANTS_APP_STORE}" rel="noopener" aria-label="Plants in Pocket on the App Store"></a>
         <div class="art">
-          <img src="assets/work/plants-mark.webp" alt="" width="640" height="640" decoding="async">
+          <div class="light" aria-hidden="true"></div>
+          <svg class="plant" viewBox="0 0 240 250" role="img" aria-label="A small plant in a stitched pocket, leaning toward the light">
+            <path class="pk" d="M62 150q0-8 8-8h100q8 0 8 8v46q0 30-30 30H92q-30 0-30-30z"/>
+            <ellipse class="soil" cx="120" cy="149" rx="50" ry="8"/>
+            <path class="stitch" d="M74 168h92v28q0 18-18 18H92q-18 0-18-18z"/>
+            <g class="s1">
+              <path class="st" d="M120 153q-3-16-2-33"/><path class="sf" d="M120 153q-3-16-2-33"/>
+              <g class="lr"><path class="lf" d="M121 137c7-20 29-28 57-27-8 20-32 32-57 27z"/><path class="rib" d="M121 137q27-18 57-27"/></g>
+              <g class="s2">
+                <path class="st" d="M118 121q-1-16 2-33"/><path class="sf" d="M118 121q-1-16 2-33"/>
+                <g class="ll"><path class="lf" d="M118 123c-14-30-32-38-54-39 6 22 26 40 54 39z"/><path class="rib" d="M118 123q-26-24-54-39"/></g>
+                <g class="s3"><path class="lf" d="M120 90c-24-20-20-56 22-70 8 30 0 58-22 70z"/><path class="rib" d="M120 90q4-40 22-70"/></g>
+              </g>
+            </g>
+          </svg>
         </div>
         <div class="info">
           <p class="lbl muted">I &middot; iPhone app</p>

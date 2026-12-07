@@ -42,6 +42,56 @@
     });
   }
 
+  // ---- Plants in Pocket tile: the plant leans toward the light. The light is the real sun over Tampa (low and
+  // to the left in the morning, high at noon, low and right in the evening; after dark the leaves hang) until a
+  // pointer or a finger is on the tile, and then it is that.
+  window.addEventListener("DOMContentLoaded", function () {
+    var tile = document.querySelector(".t-plants"), art = tile && tile.querySelector(".art"), plant = art && art.querySelector(".plant");
+    if (!plant) return;
+    var held = null, lean = 0, to = 0, lx = 0.72, ly = 0.24, tx = lx, ty = ly, lit = 1, raf = 0;
+    function sun() {
+      var st = window.FLSky && window.FLSky.get();
+      if (!st) return { x: 0.72, y: 0.24, up: 1 };
+      var p = Math.max(0, Math.min(1, (st.az - 60) / 240));
+      return { x: 0.14 + 0.72 * p, y: 0.8 - Math.max(0, Math.min(80, st.elev)) / 80 * 0.68, up: Math.max(0, Math.min(1, (st.elev + 4) / 8)) };
+    }
+    function aim() {
+      var r = art.getBoundingClientRect(), pr = plant.getBoundingClientRect(), s = sun(), up = held ? 1 : s.up;
+      tx = held ? (held.x - r.left) / r.width : s.x; ty = held ? (held.y - r.top) / r.height : s.y;
+      var dx = r.left + tx * r.width - (pr.left + pr.width / 2), dy = r.top + ty * r.height - (pr.top + pr.height * 0.61);
+      to = Math.max(-42, Math.min(42, Math.atan2(dx, Math.max(-dy, 30)) * 180 / Math.PI)) * up;
+      lit = held ? 1 : 0.25 + 0.75 * s.up;
+      plant.style.setProperty("--droop", ((1 - up) * 16).toFixed(1) + "deg");
+      if (reduce) { lean = to; lx = tx; ly = ty; paint(); } else if (!raf) raf = requestAnimationFrame(step);
+    }
+    function paint() {
+      plant.style.setProperty("--lean", lean.toFixed(2) + "deg");
+      art.style.setProperty("--lx", (lx * 100).toFixed(1) + "%"); art.style.setProperty("--ly", (ly * 100).toFixed(1) + "%");
+      art.style.setProperty("--lit", lit.toFixed(2));
+    }
+    function step() {
+      raf = 0;
+      lean += (to - lean) * 0.07; lx += (tx - lx) * 0.12; ly += (ty - ly) * 0.12;
+      paint();
+      if (Math.abs(to - lean) > 0.05 || Math.abs(tx - lx) + Math.abs(ty - ly) > 0.002) raf = requestAnimationFrame(step);
+    }
+    function hold(x, y) { held = { x: x, y: y }; aim(); }
+    function drop() { held = null; aim(); }
+    if (!reduce) {
+      tile.addEventListener("pointermove", function (e) { if (e.pointerType !== "touch") hold(e.clientX, e.clientY); });
+      tile.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") drop(); });
+      // touch: passive, so the page still scrolls under the finger while the plant follows it
+      var touch = function (e) { var t = e.touches[0]; if (t) hold(t.clientX, t.clientY); };
+      tile.addEventListener("touchstart", touch, { passive: true });
+      tile.addEventListener("touchmove", touch, { passive: true });
+      tile.addEventListener("touchend", drop, { passive: true });
+      tile.addEventListener("touchcancel", drop, { passive: true });
+    }
+    if (window.FLSky && window.FLSky.on) window.FLSky.on(function () { if (!held) aim(); });
+    window.addEventListener("resize", function () { if (!held) aim(); });
+    aim();
+  });
+
   // ---- Live Tampa clock
   document.querySelectorAll("[data-clock]").forEach(function (el) {
     var fmt, zone;

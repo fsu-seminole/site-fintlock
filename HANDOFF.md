@@ -25,11 +25,11 @@ Uniform buffer is now 64 floats (256 bytes).
 
 **6 Dec 2026, later the same day (on branch `claude/sweet-cannon-gtcq20`, waiting for the owner's OK to go live):**
 
-- Freighter: he asked for it to look like a Heighliner and lifted the no-copy rule for it. After an independent comparison it was redrawn: a dark, plain, slightly flattened cylinder with real cylinder shading, a few faint seams, the far end fading into haze, and the near end finishing in an elliptical rim around a hollow (he flagged the earlier square end). No ports, slit, beacon or keel. Lighting: it stays sunlit from below for a while after sunset; at night a cool rim along the top, a dim glow deep in the hollow, a warm slot along the belly, and three small craft dropping from it. Mockups of four Plants in Pocket tile ideas were shown to him; waiting for his pick.
+- Freighter: he asked for it to look like a Heighliner and lifted the no-copy rule for it. After an independent comparison it was redrawn: a dark, plain, slightly flattened cylinder with real cylinder shading, a few faint seams, the far end fading into haze, and the near end finishing in an elliptical rim around a hollow (he flagged the earlier square end). No ports, slit, beacon or keel. Lighting: it stays sunlit from below for a while after sunset; at night a cool rim along the top, a dim glow deep in the hollow, a warm slot along the belly, and three small craft dropping from it. 7 Dec: flattened further at his request (half-height 0.2 in `fq` units, wider end ellipse).
+- Plants in Pocket tile (7 Dec, his pick from four mockups): the floating logo image is replaced by an inline SVG redraw of the mark whose stem bends toward a light (`.plant` rig in `site.css`, `--lean` and `--droop`; logic in `site.js`, block "Plants in Pocket tile"). The light is the real Tampa sun by default (left in the morning, right in the evening, leaves hang at night) and the pointer or a finger while one is on the tile. Touch listeners are passive so the page still scrolls. Checked in headless Chrome screenshots with a simulated mouse only; touch not tested on a real phone.
 - Night patrol: the two craft no longer cross the whole scene. Each works back and forth over its own half (left and right), so they never overlap.
 - Burrower: the sand burst is drawn behind the arc so the body stays clean.
 - Tiles: the 3px lift on hover is gone (`site.css`); the pointer-following highlight stays.
-- Asked, not built: a new idea for the Plants in Pocket tile in place of the floating logo. Ideas were offered; waiting for his pick.
 
 **Open items**
 
