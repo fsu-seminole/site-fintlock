@@ -170,17 +170,18 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
 }
 
 // The hauler, as a real solid: a hollow, flattened, tapering tube (an elliptical cone, three times as wide as it
-// is deep, half as big at the far end), hanging level and turned 40 degrees toward us, seen from 18 degrees below.
+// is deep, half as big at the far end), hanging level and turned 48 degrees toward us, seen almost side-on (5 degrees below), so
+// its mouth shows as a wide, flat, level ellipse.
 // One sample: where a straight line into the screen at q (the ship's own screen units) meets it, and how that
 // spot is lit. Returns colour and whether anything was hit.
 fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
-  let XS = vec3f(0.5628, 0.3905, 0.7286);   // across its width, in screen space (x right, y down, z away from us)
-  let YS = vec3f(0.2387, -0.9206, 0.3090);   // up through its thin axis
-  let ZS = vec3f(0.7914, 0.0000, -0.6113);   // along its length, toward the open mouth
+  let XS = vec3f(0.7341, 0.1296, 0.6666);   // across its width, in screen space (x right, y down, z away from us)
+  let YS = vec3f(0.0960, -0.9916, 0.0872);   // up through its thin axis
+  let ZS = vec3f(0.6723, 0.0000, -0.7403);   // along its length, toward the open mouth
   let ia = vec2f(1.0 / 0.62, 1.0 / 0.2);
-  let h = 1.25;
+  let h = 1.45;
   let k0 = 0.75;
-  let k1 = 0.2;
+  let k1 = 0.1724;
   let ov = vec3f(q, -20.0);
   let o = vec3f(dot(ov, XS), dot(ov, YS), dot(ov, ZS));
   let dd = vec3f(XS.z, YS.z, ZS.z);
@@ -325,12 +326,10 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let warm = vec3f(1.0, 0.6, 0.3);
     var ship = 0.0;
     if (abs(fq.x) < 2.0 && abs(fq.y) < 0.8) {
-      // rolled six degrees, near end up, so that the wide mouth does not make it look as if it is sagging
-      let fr2 = vec2f(fq.x * 0.9945 - fq.y * 0.1048, fq.x * 0.1048 + fq.y * 0.9945);
       let L = normalize(vec3f(sunP - fc, 0.3));
       let sunC = u.sun.rgb * smoothstep(-11.0, -8.0, u.c.y) * (1.0 + 0.6 * nt);
-      let acc = hauler(fr2 + vec2f(0.125, 0.375) * px, L, sunC, sky, day) + hauler(fr2 + vec2f(-0.375, 0.125) * px, L, sunC, sky, day)
-              + hauler(fr2 + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fr2 + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
+      let acc = hauler(fq + vec2f(0.125, 0.375) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.375, 0.125) * px, L, sunC, sky, day)
+              + hauler(fq + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
       ship = acc.a * 0.25;
       // there is air between us and all of it
       let sc = mix(acc.rgb / max(acc.a, 0.001), sky, 0.06 + 0.14 * day);
@@ -342,7 +341,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     // trail of fire. Nothing is ever drawn in front of the hauler itself.
     for (var i = 0; i < 3; i++) {
       let fp = fract(t * 0.04 + f32(i) * 0.31);
-      let ep = vec2f(1.0 + 0.95 * fp, 0.02 + 0.15 * fp + 1.5 * fp * fp);
+      let ep = vec2f(1.12 + 0.95 * fp, 0.1 + 0.15 * fp + 1.5 * fp * fp);
       let ev = normalize(vec2f(0.95, 0.15 + 3.0 * fp));
       let er = (fq - ep) / (px * (0.55 + 0.5 * fp));
       let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
