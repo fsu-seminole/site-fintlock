@@ -55,15 +55,17 @@
     U[8] = st.stars; U[9] = st.elev; U[10] = scr; U[11] = ptr;
     put(12, st.c.top); put(16, st.c.mid); put(20, st.c.low); put(24, st.c.hor);
     put(28, st.c.d1); put(32, st.c.d2); put(36, st.c.d3); put(40, st.c.sun);
-    // The freighter: about every two minutes it comes out of the haze, sliding in dead level from the left and
-    // easing gently both into the move and out of it, holds station, then slides on to the right and is lost in the haze again. Same size and
-    // height throughout.
+    // The freighter: about every two minutes it resolves out of the high haze exactly where it will hang, without
+    // moving at all: first a pale shape barely darker than the sky, then slowly solid. It holds station, then
+    // sinks back into the haze the same way. fa is how far it has come out of the haze (0 to 1).
     var fx = 0, fy = 0, fa = 0, fs = 1, hx = m ? 0.55 : 0.6, hy = m ? 0.25 : 0.21, k;
     if (!still) {
       var tau = (t + 120) % 130;
-      if (tau < 38) { k = tau / 38; k = k * k * k * (k * (k * 6 - 15) + 10); fx = hx - 0.2 * (1 - k); fy = hy; k = Math.min(1, tau / 22); fa = k * k * (3 - 2 * k); }
-      else if (tau < 84) { k = Math.min(1, (tau - 38) / 8); fx = hx; fy = hy + Math.sin((tau - 38) * 0.3) * 0.003 * k * k; fa = 1; }
-      else if (tau < 112) { k = (tau - 84) / 28; fx = hx + 0.3 * k * k * k; fy = hy; k = Math.max(0, (tau - 92) / 20); fa = 1 - k * k * (3 - 2 * k); }
+      if (tau < 110) {
+        k = Math.max(0, Math.min(1, tau / 26, (110 - tau) / 26));
+        fa = k * k * k * (k * (k * 6 - 15) + 10);
+        fx = hx; fy = hy + Math.sin(tau * 0.3) * 0.003;
+      }
     }
     U[44] = fx; U[45] = fy; U[46] = fa; U[47] = (m ? 0.17 : 0.25) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
@@ -343,10 +345,12 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
               + hauler(fq + vec2f(0.375, -0.125) * px, L, sunC, sky, day) + hauler(fq + vec2f(-0.125, -0.375) * px, L, sunC, sky, day);
       ship = acc.a * 0.25;
       // there is air between us and all of it
-      let sc = mix(acc.rgb / max(acc.a, 0.001), sky, 0.06 + 0.14 * day);
-      c = mix(c, sc, ship * u.fr.z);
+      var sc = mix(acc.rgb / max(acc.a, 0.001), sky, 0.06 + 0.14 * day);
+      // coming out of the haze: it blots out the stars early, as a shape of almost the sky's own colour, then darkens
+      sc = mix(sky * 0.97, sc, u.fr.z * u.fr.z);
+      c = mix(c, sc, ship * smoothstep(0.0, 0.35, u.fr.z));
       // the sun's glare still spills over it when it passes in front
-      c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z;
+      c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z * u.fr.z;
     }
     // unloading: every half minute a dozen or so small craft leave its mouth one after another, no more than points
     // of light at this distance, and sink slowly toward the desert, spreading and fading out as they near it
