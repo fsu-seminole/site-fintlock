@@ -303,7 +303,7 @@ const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 // quick (~15 min): terrbatch and instcull (the biggest draw-call cuts) plus the three answers that unblock a default decision, one round each at the rule-3 settle (40 s): memory cuts in
 // the hitch run over the city and away from it (cityevict needs both), the Low wheels at ashby, the tree hand-over at Pinewood.
 const SUITES = {
-  perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=memdbg,memfree,cityevict', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
+  perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=warm2', 'mode=hitch&t=memdbg,memfree,cityevict', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
     't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfull', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
     't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood', 't=shadowfar&spot=fest', 't=bloom3&spot=neon&tod=22'],
   quick: ['mode=hitch&t=memdbg,memfree,cityevict&legs=city,coast', 't=lowwheelfull&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
