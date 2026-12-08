@@ -265,6 +265,47 @@ if (MODE === 'cpu') (async () => {
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
 })(); else
+// bench.html?mode=gpu[&spot=fest,pinewood,neon][&tod=14][&settle=40][&t=extra,tokens] : GPU ms per render pass (docs/perf/IDEAS-8DEC.md
+// "Step 0"). Each spot loads once with nodyn, the pinned hour and '-gpupass' (js/drive.js: triangles and draws per pass, test hook
+// __drive.gpuPasses), settles, then 8 readings 1.25 s apart of the timestamp pool (render passes; the compute passes are resolved
+// here, the game never reads them); per pass the median ms, triangles and draws. WebGL2 or no 'timestamp-query': says so.
+if (MODE === 'gpu') (async () => {
+  const spots = (Q.get('spot') || 'fest,pinewood,neon').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')).filter(Boolean), settle = Math.max(0, Math.min(600, +(Q.get('settle') || 40) || 0));
+  const extra = (Q.get('t') || '').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean).map((t) => '-' + t).join(''), parts = []; let fail = '', head = '';
+  t0 = performance.now(); const tot = spots.length * (settle + N * GAP / 1000 + 30); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  const f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '?');
+  try { for (let i = 0; i < spots.length; i++) {
+    const spot = spots[i]; g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${spot}-tod${TOD}-nodyn-stats-gpupass${extra}`;
+    msg.textContent = `Spot ${i + 1} of ${spots.length}: loading…`;
+    const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) throw new Error('The game did not load (' + spot + ').'); await sleep(500); }
+    for (let s = settle; s > 0; s--) { msg.textContent = `Spot ${i + 1} of ${spots.length}: settling, ${s} s`; await sleep(1000); }
+    const w = g.contentWindow; for (let s = 0; s < 60 && !(w.__drive && w.__drive.renderer); s++) await sleep(1000); // the stats line can show before the test hook is set
+    const D = w.__drive, R = D && D.renderer, be = R && R.backend, api = be ? (be.isWebGPUBackend ? 'WebGPU' : 'WebGL2') : '?';
+    if (!head) head = `${(parse(perf()) || {}).tier || '?'} ${api}`;
+    if (!D || !D.gpuPasses) { parts.push(`== ${spot}: no -gpupass hook (old build?)`); continue; }
+    if (!be.isWebGPUBackend || !be.trackTimestamp) { const p = parse(perf()) || {}; parts.push(`== ${spot}: no GPU timestamps (${api}${be.isWebGPUBackend ? ', no timestamp-query' : ''}) · ${p.fps} fps, ${p.draws} draws`); continue; }
+    const by = new Map(), tot = [], comp = [], st = [];
+    for (let k = 0; k < N; k++) {
+      msg.textContent = `Spot ${i + 1} of ${spots.length}: measuring ${k + 1}/${N}`;
+      let cms = NaN; try { await R.resolveTimestampsAsync('compute'); const cp = be.timestampQueryPool && be.timestampQueryPool.compute; if (cp && cp.timestamps && cp.timestamps.size) { const fr = new Set(); let s = 0; for (const [u, ms] of cp.timestamps) { const m = /:f(\d+)$/.exec(String(u)); if (m) fr.add(m[1]); s += ms; } cms = s / Math.max(1, fr.size); } } catch (e) { /* compute not timed */ }
+      const r = D.gpuPasses(); if (r && r.passes && r.passes.length) { tot.push(r.total); comp.push(cms);
+        for (const l of r.passes) { const m = /^([\d.]+) ms {2}(.*?) {2}\(([\d.]+)\/frame\)(?: {2}(\d+) tris (\d+) draws)?$/.exec(l); if (!m) continue; const e = by.get(m[2]) || { ms: [], n: [], tris: [], draws: [] }; e.ms.push(+m[1]); e.n.push(+m[3]); if (m[4]) { e.tris.push(+m[4]); e.draws.push(+m[5]); } by.set(m[2], e); } }
+      const p = parse(perf()); if (p) st.push(p); await sleep(GAP);
+    }
+    if (!tot.length) { parts.push(`== ${spot}: no GPU timestamps (WebGPU, the timestamp pool stayed empty)`); continue; }
+    const rows = [...by.entries()].map(([l, e]) => ({ l, ms: med(e.ms) * e.ms.length / tot.length /* a pass missing from a reading counts 0 there */, n: med(e.n), tris: e.tris.length ? med(e.tris) : NaN, draws: e.draws.length ? med(e.draws) : NaN })).sort((a, b) => b.ms - a.ms);
+    const cm = med(comp.filter(Number.isFinite)), ps = med(st.map((x) => x.gpu)), errs = (() => { try { return (w.__errs || []).length; } catch (e) { return 0; } })();
+    parts.push(`== ${spot}: passes ${f2(med(tot))} ms/frame${Number.isFinite(cm) ? ` + compute ${f2(cm)} ms` : ''} · stats GPU ${f2(ps)} ms · ${med(st.map((x) => x.fps))} fps · ${med(st.map((x) => x.draws))} draws${st[0] && st[0].sc ? ` · scale ${st[0].sc}%` : ''} · ${tot.length} readings · errs ${errs}\n`
+      + rows.map((r) => `  ${f2(r.ms).padStart(6)} ms  ${r.l}${r.n !== 1 ? ` x${r.n}` : ''}${Number.isFinite(r.tris) ? `  ${Math.round(r.tris)} tris ${Math.round(r.draws)} draws` : ''}`).join('\n'));
+  } } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  const txt = `GRIDLESS-GPU tod${TOD}${extra ? ' ' + extra : ''} · ${head || '?'} · settle ${settle} s · median of ${N}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') + '\n' + navigator.userAgent;
+  document.getElementById('card').style.maxWidth = '900px';
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : document.hidden ? 'Not valid: the tab was hidden' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:320px"></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__gpuDone = txt;
+})(); else
 (async () => {
   const out = []; let fail = '';
   try { for (let i = 0; i < runs.length; i++) out.push(await one(runs[i][0], runs[i][1], i)); } catch (e) { fail = e.message; }
@@ -317,11 +358,17 @@ const SUITES = {
   ideas: [ // docs/perf/IDEAS-8DEC.md: one line per idea built
     'mode=hitch&t=splitpass&legs=fest,city',
     't=taapp&spot=pinewood&rounds=2', 't=taacr&spot=pinewood&rounds=2', 'mode=hitch&t=taapp&legs=fest,city',
+    'mode=hitch&t=govon,govlate&legs=fest,city&secs=90', 'mode=hitch&t=lowstart66&legs=fest,city', // docs/perf/GOVERNOR-8DEC.md "Round 2"
+    't=terrbatch&spot=fest&rounds=2', 'mode=hitch&t=terrbatch&legs=fest,coast', // merged 1 km terrain cells (8 Dec rebuild)
+    't=nativeout&spot=pinewood&rounds=2', 't=nativeout&spot=neon&rounds=1&tod=22', 't=nativeout-nativepx&spot=pinewood&rounds=2',
   ],
 };
+SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
+SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
 // expected seconds of one step, from the same numbers the modes use for their own progress bars
 const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ? +P.get(k) : d);
+  if (P.get('mode') === 'gpu') return ((P.get('spot') || 'fest,pinewood,neon').split(',').filter(Boolean).length) * (n('settle', 40) + 8 * 1.25 + 30);
   if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
   const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
   return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
