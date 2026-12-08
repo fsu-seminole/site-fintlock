@@ -288,7 +288,7 @@ if (MODE === 'cpu') (async () => {
 } // end of the single-test modes
 </script>
 <script>
-// bench.html?suite=perf | suite=quick [&dry=1] [&failstep=N] [&fresh=1] : the owed laptop benches one after another, unattended,
+// bench.html?suite=perf | suite=quick | suite=ideas [&dry=1] [&failstep=N] [&fresh=1] : the owed laptop benches one after another, unattended,
 // ending with one text to copy. Each step is one of the single-test links above, unchanged, opened in this page's frame; its
 // text is read from that page's result box when it finishes. Progress is kept in sessionStorage, so reloading this tab
 // resumes at the step it was on (a step cut short by reloads twice is recorded as failed and skipped); a finished suite shows
@@ -314,6 +314,10 @@ const SUITES = {
   quick: ['mode=hitch&t=memdbg,memfreeold,cityevictold&legs=city,coast', 't=lowwheelfullold&rounds=1&settle=40', 't=treefadeold&spot=pinewood&rounds=1&settle=40',
     't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40',
     't=s66,s70,s75&spot=pinewood&rounds=1&settle=40', 'mode=hitch&t=govon,govlate&legs=fest,city'],
+  ideas: [ // docs/perf/IDEAS-8DEC.md: one line per idea built
+    'mode=hitch&t=splitpass&legs=fest,city',
+    't=taapp&spot=pinewood&rounds=2', 't=taacr&spot=pinewood&rounds=2', 'mode=hitch&t=taapp&legs=fest,city',
+  ],
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
 // expected seconds of one step, from the same numbers the modes use for their own progress bars
@@ -330,7 +334,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf or bench.html?suite=quick.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick or bench.html?suite=ideas.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
