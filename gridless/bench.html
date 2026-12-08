@@ -26,7 +26,7 @@ const total = runs.length * (SETTLE + N * GAP / 1000 + 12); let t0 = performance
 setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total) + '%'; }, 500);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), med = (a) => { a = [...a].sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : NaN; };
 const perf = () => { try { const e = g.contentDocument && g.contentDocument.getElementById('dhPerf'); return e ? e.innerText : ''; } catch (e) { return ''; } };
-const parse = (s) => { const f = /(\d+) fps/.exec(s), m = /frame ([\d.]+) ms/.exec(s), gp = /GPU ([\d.]+) ms/.exec(s), d = /(\d+) draws/.exec(s); return f ? { fps: +f[1], frame: m ? +m[1] : NaN, gpu: gp ? +gp[1] : NaN, draws: d ? +d[1] : NaN, gl: /WebGL2/.test(s), tier: (/· (low|medium|high) \(/.exec(s) || [])[1] || '?' } : null; };
+const parse = (s) => { const f = /(\d+) fps/.exec(s), m = /frame ([\d.]+) ms/.exec(s), gp = /GPU ([\d.]+) ms/.exec(s), d = /(\d+) draws/.exec(s), sc = /render (\d+)%/.exec(s); return f ? { fps: +f[1], frame: m ? +m[1] : NaN, gpu: gp ? +gp[1] : NaN, draws: d ? +d[1] : NaN, sc: sc ? +sc[1] : NaN, gl: /WebGL2/.test(s), tier: (/· (low|medium|high) \(/.exec(s) || [])[1] || '?' } : null; };
 async function one(label, hash, i) {
   g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + hash;
   msg.textContent = `Test ${i + 1} of ${runs.length}: loading…`;
@@ -34,7 +34,7 @@ async function one(label, hash, i) {
   for (let s = SETTLE; s > 0; s--) { msg.textContent = `Test ${i + 1} of ${runs.length}: settling, ${s} s`; await sleep(1000); }
   const rs = []; for (let k = 0; k < N; k++) { msg.textContent = `Test ${i + 1} of ${runs.length}: measuring ${k + 1}/${N}`; const p = parse(perf()); if (p) rs.push(p); await sleep(GAP); }
   const errs = (() => { try { return (g.contentWindow.__errs || []).length; } catch (e) { return 0; } })();
-  return { label, fps: med(rs.map((r) => r.fps)), frame: med(rs.map((r) => r.frame)), gpu: med(rs.map((r) => r.gpu)), draws: med(rs.map((r) => r.draws)), gl: rs[0] && rs[0].gl, tier: rs[0] && rs[0].tier, errs, hidden: document.hidden };
+  return { label, fps: med(rs.map((r) => r.fps)), frame: med(rs.map((r) => r.frame)), gpu: med(rs.map((r) => r.gpu)), draws: med(rs.map((r) => r.draws)), sc: med(rs.map((r) => r.sc)), scLo: Math.min(...rs.map((r) => r.sc)), scHi: Math.max(...rs.map((r) => r.sc)), gl: rs[0] && rs[0].gl, tier: rs[0] && rs[0].tier, errs, hidden: document.hidden };
 }
 const MODE = Q.get('mode') || '';
 async function prof(spot, i, n) {
@@ -273,8 +273,11 @@ if (MODE === 'cpu') (async () => {
   const verdicts = TOKS.map((t) => { const B = out.filter((r) => r.label === t); if (!B.length || !A.length) return [t, 'not finished', 0, 0];
     const sp = (a) => Math.max(...a.map((r) => r.fps)) - Math.min(...a.map((r) => r.fps)), dF = av(B, 'fps') - av(A, 'fps'), dM = av(B, 'gpu') - av(A, 'gpu'), noise = Math.max(sp(A), sp(B));
     return [t, B.some((r) => r.errs > A[0].errs) ? 'showed errors' : Math.abs(dF) <= Math.max(1.5, noise) ? 'no real difference' : dF > 0 ? 'faster' : 'slower', dF, dM]; });
+  // the render scale of each run (median, and the range when it moved), printed when it is not the same everywhere: '-sNN' runs,
+  // or the governor running with '-govon'
+  const scs = out.flatMap((r) => [r.scLo, r.scHi]).filter((v) => v > 0), scTxt = (r) => (scs.length && Math.min(...scs) !== Math.max(...scs) && r.sc > 0 ? `, scale ${r.sc}%${r.scHi > r.scLo ? ` (${r.scLo}-${r.scHi})` : ''}` : '');
   const head = fail ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Not valid: the tab was hidden' : 'Done';
-  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT}${TOD !== 14 ? ' tod' + TOD : ''} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, GPU ${(+r.gpu).toFixed(1)} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms GPU)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
+  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT}${TOD !== 14 ? ' tod' + TOD : ''} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, GPU ${(+r.gpu).toFixed(1)} ms, ${r.draws} draws${scTxt(r)}, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms GPU)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
   document.getElementById('card').innerHTML = `<h1>${head}</h1><div>${fail || 'Press Copy result and paste it to Claude.'}</div>
   <table><tr><th>Change</th><th>Result</th></tr>${verdicts.map((v) => `<tr><td>${v[0]}</td><td>${v[1]}</td></tr>`).join('')}</table>
   <table><tr><th>Run</th><th>fps</th><th>GPU ms</th><th>draws</th></tr>${out.map((r) => `<tr><td>${name(r.label)}</td><td>${r.fps}</td><td>${(+r.gpu).toFixed(1)}</td><td>${r.draws}</td></tr>`).join('')}</table>
@@ -300,14 +303,17 @@ const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 // perf: every bench owed on 8 Dec (CLAUDE.md "Bench links owed") plus the three opt-ins that never had a link, each at a spot
 // where it shows (parked cars and traffic: the Neon street, measured there headless; drives: the Ashby houses), and
 // the lead's draw-call opt-ins of 8 Dec (terrbatch at fest, instcull and shadowkey at neon, skycull at Pinewood).
-// quick (~15 min): terrbatch and instcull (the biggest draw-call cuts) plus the three answers that unblock a default decision, one round each at the rule-3 settle (40 s): memory cuts in
+// quick (~15 min before 8 Dec): terrbatch and instcull (the biggest draw-call cuts) plus the three answers that unblock a default decision, one round each at the rule-3 settle (40 s): memory cuts in
 // the hitch run over the city and away from it (cityevict needs both), the Low wheels at ashby, the tree hand-over at Pinewood.
+// 8 Dec (docs/perf/GOVERNOR-8DEC.md, ~24 min now): how sharp it can go (fixed 66 / 70 / 75 % at Pinewood, the heaviest GPU spot) and
+// whether '-govlate' raises the scale and stays smooth with the governor running ('-govon') at the festival and in the city.
 const SUITES = {
   perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=warm2', 'mode=hitch&t=memdbg,memfree,cityevict', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
-    't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfull', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
+    't=treefadeold&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfullold', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
     't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood', 't=shadowfar&spot=fest', 't=bloom3&spot=neon&tod=22'],
-  quick: ['mode=hitch&t=memdbg,memfree,cityevict&legs=city,coast', 't=lowwheelfull&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
-    't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40'],
+  quick: ['mode=hitch&t=memdbg,memfree,cityevict&legs=city,coast', 't=lowwheelfullold&rounds=1&settle=40', 't=treefadeold&spot=pinewood&rounds=1&settle=40',
+    't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40',
+    't=s66,s70,s75&spot=pinewood&rounds=1&settle=40', 'mode=hitch&t=govon,govlate&legs=fest,city'],
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
 // expected seconds of one step, from the same numbers the modes use for their own progress bars
