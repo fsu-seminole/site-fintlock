@@ -14,7 +14,7 @@ button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a
 <iframe id="g" allow="fullscreen"></iframe>
 <div id="bar"><span id="msg">Starting…</span><div id="prog"><i></i></div><span>Keep this tab on screen. Don't touch anything.</span></div>
 <div id="res"><div id="card"></div></div>
-<script>
+<script>if (!new URLSearchParams(location.search).get('suite')) { // bench.html?suite=...: the suite script below runs instead
 // One-click A/B/A/B frame-rate test (HANDBOOK §3): same spot, pinned time, nodyn, settle, median of 8 readings.
 // bench.html?t=<token>&spot=<spot>&settle=<s>   e.g. bench.html?t=roadmerge
 const Q = new URLSearchParams(location.search), TOKS = (Q.get('t') || 'roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean), TOK = TOKS.join(', '), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
@@ -281,4 +281,128 @@ if (MODE === 'cpu') (async () => {
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
 })();
-</script></body></html>
+} // end of the single-test modes
+</script>
+<script>
+// bench.html?suite=perf | suite=quick [&dry=1] [&failstep=N] [&fresh=1] : the owed laptop benches one after another, unattended,
+// ending with one text to copy. Each step is one of the single-test links above, unchanged, opened in this page's frame; its
+// text is read from that page's result box when it finishes. Progress is kept in sessionStorage, so reloading this tab
+// resumes at the step it was on (a step cut short by reloads twice is recorded as failed and skipped); a finished suite shows
+// its result again on reload. A step that fails, errors or overruns (2.5x its expected time, at least +10 min) is recorded and
+// the next one starts. If the tab is hidden the running step is marked and the next step waits until it is on screen again.
+// dry=1: settle 1 s, one round, one 5 s hitch leg: proves the chain, NOT a measurement (the result says so).
+// failstep=N: step N opens a page that does not exist (checks that a failure is recorded and skipped). fresh=1: start over.
+(() => {
+const Q = new URLSearchParams(location.search), SUITE = (Q.get('suite') || '').replace(/[^a-z0-9]/gi, '');
+if (!SUITE) return;
+const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
+// perf: every bench owed on 8 Dec (CLAUDE.md "Bench links owed") plus the three opt-ins that never had a link, each at a spot
+// where it shows (parked cars and traffic: the Neon street, measured there headless; drives: the Ashby houses), and
+// the lead's draw-call opt-ins of 8 Dec (terrbatch at fest, instcull and shadowkey at neon, skycull at Pinewood).
+// quick (~15 min): terrbatch and instcull (the biggest draw-call cuts) plus the three answers that unblock a default decision, one round each at the rule-3 settle (40 s): memory cuts in
+// the hitch run over the city and away from it (cityevict needs both), the Low wheels at ashby, the tree hand-over at Pinewood.
+const SUITES = {
+  perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=memdbg,memfree,cityevict', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
+    't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfull', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
+    't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood'],
+  quick: ['mode=hitch&t=memdbg,memfree,cityevict&legs=city,coast', 't=lowwheelfull&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
+    't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40'],
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
+// expected seconds of one step, from the same numbers the modes use for their own progress bars
+const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ? +P.get(k) : d);
+  if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
+  const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
+  return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
+const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
+const mins = (s) => Math.max(1, Math.round(s / 60)), clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+document.title = 'Gridless test suite';
+$('bar').style.display = 'none';
+const top = document.createElement('div'); top.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:8;padding:10px 16px;background:rgba(0,0,0,.85);display:flex;gap:16px;align-items:center;font-weight:600';
+top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-weight:400;opacity:.75"></span><div id="sprog" style="flex:1;height:6px;background:#2a2e35;border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:0;background:#ff5a36"></i></div>';
+const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
+document.body.append(top, warn);
+const list = SUITES[SUITE];
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf or bench.html?suite=quick.</div>`; $('res').style.display = 'flex'; return; }
+const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
+const TOTAL = steps.reduce((a, s) => a + s.est, 0);
+$('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
+const KEY = 'gridless-suite', id = SUITE + (DRY ? '-dry' : '') + (FAILSTEP ? '-f' + FAILSTEP : '');
+let S = null; try { S = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+// a run older than 3 h is not resumed or shown again (it may be from another build)
+if (!S || S.id !== id || Q.get('fresh') === '1' || !(Date.now() - S.start < 3 * 3600e3)) S = { id, i: 0, at: -1, tries: 0, res: [], start: Date.now() };
+const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode: no resume */ } };
+const g = $('g'), smsg = $('smsg'), sbar = document.querySelector('#sprog i');
+let cur = -1, curHidden = false, warned = false;
+// keep the screen on for the whole run (a display that switches off hides the tab and spoils the step); asked again
+// whenever the tab comes back, released at the end
+let wl = null, wlOn = true; const wake = async () => { if (!wlOn || document.hidden || !navigator.wakeLock) return; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
+wake(); document.addEventListener('visibilitychange', wake);
+const onVis = () => { if (!document.hidden || cur < 0) return; curHidden = true;
+  if (!warned) { warned = true; warn.textContent = `This tab was hidden during step ${cur + 1}: that step is marked as not valid. Keep this tab on screen.`; warn.style.display = 'block'; } };
+document.addEventListener('visibilitychange', onVis);
+const left = (i, el) => steps.slice(i + 1).reduce((a, s) => a + s.est, 0) + Math.max(30, steps[i].est - el);
+async function runStep(i) {
+  const st = steps[i], t1 = Date.now(), lim = Math.max(st.est * 2.5, st.est + (/mode=hitch/.test(st.run) ? 900 : 600)) * 1000;
+  const url = (FAILSTEP === i + 1 ? './bench-no-such-page.html?' : location.pathname + '?') + st.run;
+  g.src = url; let last = '', status = '', text = '';
+  for (;;) {
+    await sleep(1000);
+    const el = (Date.now() - t1) / 1000;
+    smsg.textContent = `${DRY ? 'DRY RUN · ' : ''}Step ${i + 1} of ${steps.length} · about ${mins(left(i, el))} min left · keep this tab on screen`;
+    sbar.style.width = Math.min(100, 100 * (TOTAL - left(i, el)) / TOTAL) + '%';
+    let d = null; try { d = g.contentDocument; } catch (e) { d = null; }
+    const m = d && d.getElementById('msg'); if (m && m.textContent) last = m.textContent;
+    const r = d && d.getElementById('res'), ta = d && d.getElementById('ta');
+    if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { const h = d.querySelector('#card h1'); status = h ? h.textContent : 'Done'; text = ta.value; break; }
+    if (el > 25 && !m) { status = 'FAILED: the test page did not open'; break; }
+    if (el * 1000 > lim) { status = `FAILED: did not finish in ${mins(lim / 1000)} min (last: ${last || 'nothing'})`; break; }
+  }
+  g.src = 'about:blank'; await sleep(2000);
+  text = text.split('\n').filter((l) => l !== navigator.userAgent).join('\n').trim();
+  return { link: st.link, run: st.run, status, secs: Math.round((Date.now() - t1) / 1000), text };
+}
+function finish() {
+  wlOn = false; try { if (wl) wl.release(); } catch (e) { /* none */ }
+  document.removeEventListener('visibilitychange', onVis); top.remove(); warn.remove(); g.style.display = 'none';
+  let gpu = '?'; try { const c = document.createElement('canvas'), x = c.getContext('webgl2') || c.getContext('webgl'), e = x && x.getExtension('WEBGL_debug_renderer_info');
+    gpu = x ? x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER) : 'no WebGL'; const lc = x && x.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* keep ? */ }
+  const bad = S.res.filter((r) => !/^Done$/.test(r.status) || r.hidden).length, took = Math.round((Date.now() - S.start) / 1000);
+  const txt = `GRIDLESS-SUITE ${SUITE} · ${steps.length} steps · took ${mins(took)} min (expected ${mins(TOTAL)}) · build ${S.build || '?'} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${bad ? ` · ${bad} step(s) not valid` : ''}\n`
+    + (DRY ? 'DRY RUN, not a measurement (settle 1 s, one round, one 5 s hitch leg)\n' : '')
+    + `gpu ${gpu} · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight}\n`
+    + S.res.map((r, k) => `== ${k + 1}/${steps.length} ${r.link}${r.run !== r.link.slice(11) ? ` (ran ${r.run})` : ''} · ${r.status}${r.hidden ? ' · TAB HIDDEN, not valid' : ''}${r.again ? ' · ran again after a reload' : ''} · ${clock(r.secs)}\n${r.text || '(no result text)'}`).join('\n')
+    + '\n' + navigator.userAgent;
+  S.done = true; S.txt = txt; save(); show();
+}
+function show() {
+  const txt = S.txt, bad = S.res.filter((r) => !/^Done$/.test(r.status) || r.hidden).length, res = $('res');
+  top.remove(); warn.remove(); g.style.display = 'none'; document.body.style.overflow = 'auto'; res.style.cssText = 'display:block;position:static;padding:16px';
+  $('card').style.cssText = 'max-width:900px;margin:0 auto';
+  $('card').innerHTML = `<h1>${bad ? `Done · ${bad} of ${steps.length} steps not valid` : 'Done'}${DRY ? ' · DRY RUN' : ''}</h1><div>Press Copy result and paste it to Claude.</div>
+    <div style="margin:14px 0"><button id="cp">Copy result</button> <span id="ok"></span></div>
+    <table><tr><th>#</th><th>Test</th><th>Result</th><th>Time</th></tr>${S.res.map((r, k) => `<tr><td>${k + 1}</td><td>${r.link.replace(/&/g, '&amp;')}</td><td>${(r.status + (r.hidden ? ' · tab hidden' : '')).replace(/</g, '&lt;')}</td><td>${clock(r.secs)}</td></tr>`).join('')}</table>
+    <textarea id="ta" readonly style="height:420px"></textarea><div style="margin-top:14px"><button id="again" style="background:#2a2e35">Run again</button></div>`;
+  $('ta').value = txt;
+  $('cp').onclick = () => { const ta = $('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); $('ok').textContent = 'Copied'; };
+  $('again').onclick = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* none */ } location.reload(); };
+  window.__suite = { done: true, txt, res: S.res };
+}
+if (S.done && S.txt) { show(); return; }
+(async () => {
+  if (!S.build) { try { const h = await (await fetch('./index.html', { cache: 'no-store' })).text(), m = /game\.min\.js\?v=([0-9a-f]+)/.exec(h); S.build = m ? m[1] : 'unkeyed copy (not the test site)'; } catch (e) { S.build = '?'; } save(); }
+  while (S.i < steps.length) {
+    const i = S.i;
+    S.tries = S.at === i ? S.tries + 1 : 1; S.at = i; save();
+    if (S.tries > 2) { S.res.push({ link: steps[i].link, run: steps[i].run, status: 'FAILED: this tab reloaded during this step twice', secs: 0, text: '' }); S.i++; save(); continue; }
+    while (document.hidden) { smsg.textContent = `Paused before step ${i + 1}: this tab is hidden. Bring it back on screen.`; await sleep(1000); }
+    cur = i; curHidden = document.hidden;
+    let r; try { r = await runStep(i); } catch (e) { r = { link: steps[i].link, run: steps[i].run, status: 'FAILED: ' + e.message, secs: 0, text: '' }; }
+    r.hidden = curHidden; r.again = S.tries > 1; cur = -1;
+    S.res.push(r); S.i++; save();
+  }
+  finish();
+})();
+})();
+</script>
+</body></html>
