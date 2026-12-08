@@ -16,10 +16,11 @@ button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a
 <div id="res"><div id="card"></div></div>
 <script>if (!new URLSearchParams(location.search).get('suite')) { // bench.html?suite=...: the suite script below runs instead
 // One-click A/B/A/B frame-rate test (HANDBOOK §3): same spot, pinned time, nodyn, settle, median of 8 readings.
-// bench.html?t=<token>&spot=<spot>&settle=<s>   e.g. bench.html?t=roadmerge
+// bench.html?t=<token>&spot=<spot>&settle=<s>[&tod=<hour>]   e.g. bench.html?t=roadmerge, bench.html?t=bloom3&spot=neon&tod=22
 const Q = new URLSearchParams(location.search), TOKS = (Q.get('t') || 'roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean), TOK = TOKS.join(', '), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
 const SETTLE = +(Q.get('settle') || 45), N = 8, GAP = 1250, ROUNDS = Math.max(1, Math.min(4, +(Q.get('rounds') || 2)));
-const base = `#drive-atlas-${SPOT}-tod14-nodyn-stats`, runs = [['warm', base]]; for (let i = 0; i < ROUNDS; i++) { runs.push(['A', base]); for (const t of TOKS) runs.push([t, base + '-' + t]); }
+const TOD = Math.max(0, Math.min(23, Math.floor(+(Q.get('tod') || 14)) || 0)); // '&tod=22': pin another hour (night benches); default 14 as before
+const base = `#drive-atlas-${SPOT}-tod${TOD}-nodyn-stats`, runs = [['warm', base]]; for (let i = 0; i < ROUNDS; i++) { runs.push(['A', base]); for (const t of TOKS) runs.push([t, base + '-' + t]); }
 const g = document.getElementById('g'), msg = document.getElementById('msg'), bar = document.querySelector('#prog i');
 const total = runs.length * (SETTLE + N * GAP / 1000 + 12); let t0 = performance.now();
 setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total) + '%'; }, 500);
@@ -273,7 +274,7 @@ if (MODE === 'cpu') (async () => {
     const sp = (a) => Math.max(...a.map((r) => r.fps)) - Math.min(...a.map((r) => r.fps)), dF = av(B, 'fps') - av(A, 'fps'), dM = av(B, 'gpu') - av(A, 'gpu'), noise = Math.max(sp(A), sp(B));
     return [t, B.some((r) => r.errs > A[0].errs) ? 'showed errors' : Math.abs(dF) <= Math.max(1.5, noise) ? 'no real difference' : dF > 0 ? 'faster' : 'slower', dF, dM]; });
   const head = fail ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Not valid: the tab was hidden' : 'Done';
-  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, GPU ${(+r.gpu).toFixed(1)} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms GPU)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
+  const txt = `GRIDLESS-BENCH ${TOK} @ ${SPOT}${TOD !== 14 ? ' tod' + TOD : ''} · ${out[0] ? out[0].tier + (out[0].gl ? ' WebGL2' : ' WebGPU') : ''}\n` + out.map((r, i) => `${i + 1} ${name(r.label)}: ${r.fps} fps, GPU ${(+r.gpu).toFixed(1)} ms, ${r.draws} draws, errs ${r.errs}`).join('\n') + '\n' + verdicts.map((v) => `result ${v[0]}: ${v[1]} (${v[2] >= 0 ? '+' : ''}${v[2].toFixed(1)} fps, ${v[3] >= 0 ? '+' : ''}${v[3].toFixed(2)} ms GPU)`).join('\n') + `${fail ? '\n' + fail : ''}${out.some((r) => r.hidden) ? '\nTAB WAS HIDDEN' : ''}\n${navigator.userAgent}`;
   document.getElementById('card').innerHTML = `<h1>${head}</h1><div>${fail || 'Press Copy result and paste it to Claude.'}</div>
   <table><tr><th>Change</th><th>Result</th></tr>${verdicts.map((v) => `<tr><td>${v[0]}</td><td>${v[1]}</td></tr>`).join('')}</table>
   <table><tr><th>Run</th><th>fps</th><th>GPU ms</th><th>draws</th></tr>${out.map((r) => `<tr><td>${name(r.label)}</td><td>${r.fps}</td><td>${(+r.gpu).toFixed(1)}</td><td>${r.draws}</td></tr>`).join('')}</table>
@@ -304,7 +305,7 @@ const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 const SUITES = {
   perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=memdbg,memfree,cityevict', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
     't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfull', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
-    't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood'],
+    't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood', 't=shadowfar&spot=fest', 't=bloom3&spot=neon&tod=22'],
   quick: ['mode=hitch&t=memdbg,memfree,cityevict&legs=city,coast', 't=lowwheelfull&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
     't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40'],
 };
