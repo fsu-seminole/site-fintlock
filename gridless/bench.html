@@ -350,9 +350,9 @@ const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 // whether '-govlate' raises the scale and stays smooth with the governor running ('-govon') at the festival and in the city.
 const SUITES = {
   perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=warm2', 'mode=hitch&t=memdbg,memfreeold,cityevictold', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
-    't=treefadeold&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfullold', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
+    't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfullold', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
     't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood', 't=shadowfar&spot=fest', 't=bloom3&spot=neon&tod=22'],
-  quick: ['mode=hitch&t=memdbg,memfreeold,cityevictold&legs=city,coast', 't=lowwheelfullold&rounds=1&settle=40', 't=treefadeold&spot=pinewood&rounds=1&settle=40',
+  quick: ['mode=hitch&t=memdbg,memfreeold,cityevictold&legs=city,coast', 't=lowwheelfullold&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
     't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40',
     't=s66,s70,s75&spot=pinewood&rounds=1&settle=40', 'mode=hitch&t=govon,govlate&legs=fest,city'],
   ideas: [ // docs/perf/IDEAS-8DEC.md: one line per idea built
