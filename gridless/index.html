@@ -191,6 +191,47 @@
   }
   @media (max-width: 1400px), (max-height: 900px) { .gh { --k: .86; } }
   @media (prefers-reduced-motion: reduce) { .gh { --t-in: 0s; --t-out: 0s; } }
+  /* Small screens (8 Dec; '-uismallold' = none of this): layout only, same fonts, colours and spacing. Every rule sits in a
+     max-width 1279px query, so nothing changes at 1280 px and wider. html.uis is set in the body script below.
+     Phone portrait (< 600 px wide): HUD minimap cropped to the room left of the speed plate (the map maths keep the
+     256 x 200 box, the box is centred in a narrower frame), key hints wrap above the minimap, level / CR below the feed;
+     pause menu nav as one row of tabs with the page full width under it, key bar above the wordmark; profile, map and
+     garage full width. Short landscape (< 560 px tall): menu and profile start higher so the lists get the room. */
+  @media (max-width: 599px) {
+    html.uis .gh .nav { width: min(calc(256px * var(--k)), calc(100vw - var(--edge) * 2 - var(--gap) - 236px * var(--k))); }
+    html.uis .gh .nav .mm { width: calc(256px * var(--k)); margin-left: calc((100% - 256px * var(--k)) / 2); }
+    html.uis .gh.hw .z-bc { bottom: calc(var(--edge) + 262px * var(--k)); max-width: calc(100vw - var(--edge) * 2); }
+    html.uis .gh .z-tr { top: calc(var(--edge) + 136px * var(--k)); }
+    html.uis .gm .gx-side { left: var(--edge); right: var(--edge); width: auto; top: calc(64px * var(--k)); }
+    html.uis .gm .gx-nav { flex-direction: row; flex-wrap: wrap; column-gap: calc(18px * var(--k)); }
+    html.uis .gm .gx-nav button { font-size: var(--t-m); }
+    html.uis .gm .gx-nav button.cur::before { left: 0; right: 0; top: auto; bottom: calc(3px * var(--k)); width: auto; height: 3px; }
+    html.uis .gm .gx-panel, html.uis .gm .gm-player { left: var(--edge); width: calc(100% - var(--edge) * 2); top: calc(116px * var(--k)); max-height: calc(100% - 116px * var(--k) - var(--edge) - 84px * var(--k)); }
+    html.uis .gm .gx-seg button { min-width: 0; padding-left: calc(9px * var(--k)); padding-right: calc(9px * var(--k)); }
+    html.uis .gm .gx-foot { bottom: calc(var(--edge) + 30px * var(--k)); max-width: calc(100% - var(--edge) * 2); flex-wrap: wrap; justify-content: center; row-gap: calc(8px * var(--k)); column-gap: calc(14px * var(--k)); }
+    html.uis .gp .gp-in { left: var(--edge); right: var(--edge); top: calc(72px * var(--k)); grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; }
+    html.uis .gp .gp-col > * { flex: none; }
+    html.uis .gp .gp-foot { max-width: calc(100% - var(--edge) * 2); flex-wrap: wrap; justify-content: center; row-gap: calc(8px * var(--k)); column-gap: calc(14px * var(--k)); }
+    html.uis .gm2 .mt { max-width: calc(100% - var(--edge) * 2); }
+    html.uis .gm2 .filters { top: calc(var(--edge) + 150px * var(--k)); left: var(--edge); right: auto; max-width: calc(100% - var(--edge) * 2); justify-content: flex-start; }
+    html.uis .gm2 .selcard { flex-wrap: wrap; row-gap: calc(10px * var(--k)); width: calc(100% - var(--edge) * 2); }
+    html.uis .gm2 .selcard > div:first-child { flex: 1 1 100%; }
+    html.uis .gm2 .selcard .acts { margin-left: auto; }
+    html.uis .gg .gg-p { left: var(--edge); width: calc(100% - var(--edge) * 2); }
+    html.uis .gg header, html.uis .gg .gg-car, html.uis .gg footer { padding-left: calc(14px * var(--k)); padding-right: calc(14px * var(--k)); }
+    html.uis .gg .gg-grid { grid-template-columns: calc(84px * var(--k)) repeat(3, minmax(0, 1fr)); gap: 4px; padding-left: calc(10px * var(--k)); padding-right: calc(10px * var(--k)); }
+    html.uis .gg .gg-c { padding-left: calc(8px * var(--k)); padding-right: calc(6px * var(--k)); }
+    html.uis .gg .gg-c span { white-space: normal; }
+    html.uis .gg .gg-stats { grid-template-columns: calc(84px * var(--k)) minmax(0, 1fr) auto; padding-left: calc(14px * var(--k)); padding-right: calc(14px * var(--k)); }
+    html.uis .gg .gg-pl { padding-left: calc(10px * var(--k)); padding-right: calc(10px * var(--k)); }
+    html.uis .gg footer, html.uis .gg .gg-keys { flex-wrap: wrap; row-gap: calc(8px * var(--k)); }
+  }
+  @media (max-width: 1279px) and (max-height: 559px) {
+    html.uis .gm .gx-side { top: calc(72px * var(--k)); }
+    html.uis .gm .gx-panel, html.uis .gm .gm-player { top: calc(72px * var(--k)); max-height: calc(100% - 72px * var(--k) - var(--edge) * 2 - 30px * var(--k)); }
+    html.uis .gm .gm-cpv { top: calc(72px * var(--k)); }
+    html.uis .gp .gp-in { top: calc(72px * var(--k)); }
+  }
 </style>
 <script>
   // L1: the import map, preloads and the world download are set up here, before any module loads, so the big
@@ -279,7 +320,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="flw" viewBox="0 0 814 210"><g transform="translate(16.6,186.5)"><path d="M68.4-111.6L68.4-83.2L50-83.2L50 0L15.8 0L15.8-83.2L3.4-83.2L3.4-111.6L15.8-111.6L15.8-114.8Q15.8-135.4 27.6-146.1Q39.4-156.8 62.2-156.8L62.2-156.8Q66-156.8 67.8-156.6L67.8-156.6L67.8-127.6Q58-128.2 54-124.8Q50-121.4 50-112.6L50-112.6L50-111.6L68.4-111.6ZM101.6-123.2Q92.6-123.2 86.9-128.5Q81.2-133.8 81.2-141.6L81.2-141.6Q81.2-149.6 86.9-154.9Q92.6-160.2 101.6-160.2L101.6-160.2Q110.4-160.2 116.1-154.9Q121.8-149.6 121.8-141.6L121.8-141.6Q121.8-133.8 116.1-128.5Q110.4-123.2 101.6-123.2L101.6-123.2ZM84.4-111.6L118.6-111.6L118.6 0L84.4 0L84.4-111.6ZM211.4-112.8Q231-112.8 242.7-100.1Q254.4-87.4 254.4-65.2L254.4-65.2L254.4 0L220.4 0L220.4-60.6Q220.4-71.8 214.6-78Q208.8-84.2 199-84.2L199-84.2Q189.2-84.2 183.4-78Q177.6-71.8 177.6-60.6L177.6-60.6L177.6 0L143.4 0L143.4-111.6L177.6-111.6L177.6-96.8Q182.8-104.2 191.6-108.5Q200.4-112.8 211.4-112.8L211.4-112.8ZM328.2-29L340.4-29L340.4 0L323 0Q304.4 0 294-9.1Q283.6-18.2 283.6-38.8L283.6-38.8L283.6-83.2L270-83.2L270-111.6L283.6-111.6L283.6-138.8L317.8-138.8L317.8-111.6L340.2-111.6L340.2-83.2L317.8-83.2L317.8-38.4Q317.8-33.4 320.2-31.2Q322.6-29 328.2-29L328.2-29ZM359.4-148L393.6-148L393.6 0L359.4 0L359.4-148Z" fill="#ffffff"/><path d="M539-55.8Q539-73.2 546.1-86.2Q553.2-99.2 565.9-106.2Q578.6-113.2 595-113.2L595-113.2Q616-113.2 630.1-102.2Q644.2-91.2 648.6-71.2L648.6-71.2L612.2-71.2Q607.6-84 594.4-84L594.4-84Q585-84 579.4-76.7Q573.8-69.4 573.8-55.8L573.8-55.8Q573.8-42.2 579.4-34.9Q585-27.6 594.4-27.6L594.4-27.6Q607.6-27.6 612.2-40.4L612.2-40.4L648.6-40.4Q644.2-20.8 630-9.6Q615.8 1.6 595 1.6L595 1.6Q578.6 1.6 565.9-5.4Q553.2-12.4 546.1-25.4Q539-38.4 539-55.8L539-55.8ZM777.4 0L735 0L701-46.8L701 0L666.8 0L666.8-148L701-148L701-66.2L734.8-111.6L777-111.6L730.6-55.6L777.4 0Z" fill="#ffffff"/><path d="M 440.3 -85 L 440.3 -130 A 26 26 0 0 1 492.3 -130 L 492.3 -85" fill="none" stroke="#fec005" stroke-width="21"/><path d="M 407.3 -55.8 a 59 59 0 1 0 118 0 a 59 59 0 1 0 -118 0 Z M 440.3 -55.8 a 26 26 0 1 0 52 0 a 26 26 0 1 0 -52 0 Z" fill="#fec005" fill-rule="evenodd"/></g></symbol></svg>
-<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) { document.documentElement.classList.add('nsp'); if (t.indexOf('splash1') < 0) document.documentElement.classList.add('sp2'); } if (t.indexOf('nobrand') >= 0) document.documentElement.classList.add('nobrand'); if (t.indexOf('faintroad') >= 0) document.documentElement.classList.add('rd8'); })();</script>
+<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) { document.documentElement.classList.add('nsp'); if (t.indexOf('splash1') < 0) document.documentElement.classList.add('sp2'); } if (t.indexOf('nobrand') >= 0) document.documentElement.classList.add('nobrand'); if (t.indexOf('uismallold') < 0) document.documentElement.classList.add('uis'); if (t.indexOf('faintroad') >= 0) document.documentElement.classList.add('rd8'); })();</script>
 <div id="splash"><div class="mid"><div class="t">Gridless</div><div class="track" aria-hidden="true"><div class="road"></div><div class="lane"><div class="trail" id="splashBar"><i></i><i></i><i></i></div></div><div class="car"><svg width="114.7" height="31.7" viewBox="0 0 114.7 31.7" style="left:0;top:0"><path d="M0 12.5L1.4 10.1L6.5 8.8L14.2 8.3L21.4 7.7L28.6 6L35.8 3.7L43 1.8L49 1.2L55 2L61 5.4L65.8 8.8L69.4 10.8L72.2 11.7L81.4 12.5L91 13.2L100.6 14L107.8 14.9L111.4 16L113.3 17L114.7 19.2L114.7 23L113.3 25.9L110.2 28.1L103 29L20.2 28.8L15.4 28.1L10.6 26.2L5.8 24.2L2.2 22.8L0.7 20.9L0 18.2Z" fill="#ece9e4"/><path d="M20.2 9.2L22.1 9L24 8.5L25.9 8.1L27.8 7.6L29.8 7.1L31.7 6.5L33.6 5.8L35.5 5.2L37.4 4.7L39.4 4.2L41.3 3.7L43.2 3.3L45.1 3.1L47 2.9L49 2.7L50.9 2.9L52.8 3.2L54.7 3.4L56.6 4.4L58.6 5.5L60.5 6.6L62.4 7.8L64.3 9.2L66.2 10.5L66.2 11L64.3 9.8L62.4 9.7L60.5 9.6L58.6 9.4L56.6 9.3L54.7 9.2L52.8 9.1L50.9 9L49 8.9L47 8.8L45.1 8.7L43.2 8.7L41.3 8.5L39.4 8.4L37.4 8.3L35.5 8.2L33.6 8.1L31.7 8L29.8 7.9L27.8 8.1L25.9 8.5L24 9L22.1 9.4L20.2 9.7Z" fill="#1d232b"/><rect x="0.4" y="12.7" width="3" height="2.6" rx="1.2" fill="#FF3B2F"/><rect x="110.9" y="15.8" width="3.6" height="2" rx="1" fill="#FFE9B8"/></svg><svg class="wh" style="left:83.9px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg><svg class="wh" style="left:16.7px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg></div></div><div class="meta"><span id="splashMsg" aria-live="polite">Loading</span><span class="pct" id="splashPct">0%</span></div></div></div>
 <template id="sp2"><div class="gm"><div class="gw">Gridless</div><div class="gt" aria-hidden="true"><div class="gb"><div class="gf" id="splashBar"><b class="gs"></b></div></div><div class="gc"><i class="ts"></i><i class="lg"></i><i class="gq"><b></b></i>
 <svg viewBox="0 0 400 124"><defs>
