@@ -233,7 +233,7 @@
       window.__heroTxt = fetch('./data/hero.txt', heroAb ? { signal: heroAb.signal } : undefined).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     }
     var SRC = /-src(-|$)|-chkbake/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=64a50a4097']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=ad7f8510a4']);
     if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js']);
     for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
   })();
@@ -374,7 +374,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=64a50a4097") : (src ? "./js/main.js" : "./js/lab.min.js?v=3e5260ef4b")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(location.hash.includes("probe") ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=ad7f8510a4") : (src ? "./js/main.js" : "./js/lab.min.js?v=3e5260ef4b")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
