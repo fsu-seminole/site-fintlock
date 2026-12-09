@@ -237,7 +237,7 @@ if (MODE === 'start') (async () => {
         if (s && s.done) { res = JSON.parse(JSON.stringify(s.res)); break; }
         const el = (performance.now() - t1) / 1000;
         msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${name(v)}${typeof runs[i][1] === 'number' ? ', round ' + runs[i][1] : ', warm-up'}): ${s && s.started ? 'recording the first ' + secs + ' s after the splash' : 'loading'}, ${Math.round(el)} s · about ${left(i)} min left`;
-        const cap = DRY ? 900 : i === 0 ? 150 : 90; // a hung load is cut (the warm-up, a cold load, gets longer); what it recorded is kept
+        const cap = DRY ? 900 : i === 0 ? 150 : Math.max(90, secs + 60); // a hung load is cut (the warm-up, a cold load, gets longer); what it recorded is kept
         if (el > cap) { let part = null; try { if (s && s.started && s.stop) { s.stop(); const s2 = g.contentWindow.__startrec; if (s2 && s2.done) part = JSON.parse(JSON.stringify(s2.res)); } } catch (e) { part = null; }
           log.push(`cut after ${cap} s (${part ? 'partial record kept' : s && s.started ? 'frames stopped' : s ? 'the splash never went' : 'the game did not start'})`); res = part; break; }
         await sleep(500);
@@ -256,6 +256,7 @@ if (MODE === 'start') (async () => {
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
   // the text: per load, then per variant, then the verdicts
   const f1 = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1) : '?'), av = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
+  const winSec = (s, a, b) => { const R = { n: 0, l: 0, o: 0, w: 0 }; if (a == null || !s.sec) return R; for (let k = Math.floor(a); k <= Math.floor(b) && k < s.sec.length; k++) { const e = s.sec[k]; R.n += e[0]; R.l += e[1]; R.o += e[2]; R.w = Math.max(R.w, e[3]); } return R; }; // per-second rows from the splash (js/startrec.js 'sec')
   const L = [], ok = out.filter((r) => r.res), r0 = (ok[0] || {}).res || {}, I = r0.I || {};
   L.push(`GRIDLESS-START v1 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
   { const w = out[0], m = out.slice(1).filter((r) => r.res);
@@ -273,6 +274,8 @@ if (MODE === 'start') (async () => {
     if (s.longest.length) L.push(`  longest tasks: ${s.longest.join(', ')} (script attribution: ${s.attribution})`);
     const ex = []; if (s.memfree) ex.push(`memfree ${s.memfree.MB} MB in ${s.memfree.geos} geometries, ${s.memfree.sweeps} sweeps`); if (s.cityevict) ex.push(`city dropped ${s.cityevict.dropped} made ${s.cityevict.made}`); if (s.cityw) ex.push(`towers ${s.cityw.shown}, clusters ${s.cityw.cl}/${s.cityw.of}`);
     if (s.roBlocked) ex.push(`${s.roBlocked} storage writes blocked`);
+    if (s.cardhull) { const c = s.cardhull, S = c.S || {}, w = winSec(s, c.from, c.to);
+      L.push(`  cardhull: ${S.live ? 'live ' + (S.liveAfterFirstFrameMs == null ? 'n/a' : f1(S.liveAfterFirstFrameMs / 1000) + ' s') + ' after the first frame, ' + S.buildMs + ' ms of work over ' + S.frames + ' frames (' + (S.bands || '?') + ' read-back bands)' : 'NOT live by the end of the record (' + (S.check || '?') + (S.error ? ', ' + S.error : '') + ')'} · probe ${S.check || '?'} · tagged frames ${c.tagged}${c.from != null ? ' from ' + f1(c.from) + ' to ' + f1(c.to) + ' s after the splash, worst tagged ' + f1(c.worstTagged) + ' ms · in those seconds: ' + w.n + ' frames, ' + w.l + ' late, ' + w.o + ' >25 ms, worst ' + f1(w.w) + ' ms' : ''}`); }
     if (ex.length || r.notes.length) L.push('  ' + [...ex, ...r.notes].join(' · '));
   }
   // per variant: means over its loads; verdict vs the game as it is on late frames in the first 10 s
@@ -291,6 +294,15 @@ if (MODE === 'start') (async () => {
     const means = vd > 0 ? (rv ? ' (undoing it helps: that default change is a suspect)' : ' (turning it on helps)') : vd < 0 ? (rv ? ' (undoing it hurts: that default change is not the cause)' : ' (turning it on hurts)') : '';
     L.push(`verdict ${w.v} ${rv ? '(revert)' : '(opt-in)'} vs default, first 10 s: ${vd > 0 ? 'SMOOTHER' : vd < 0 ? 'ROUGHER' : 'no clear difference'}${means} · more frames drawn: ${cf.t} · less time below the full rate: ${cb.t} · fewer late frames: ${cl.t}${/pacestart/.test(w.v) ? ' (a pacer change: late counts against its own slot, so load frames a 27.5 rate hides count as late at 55; judge by frames drawn and >25 ms)' : ''} · >25 ms ${f1(av(D.o25))} -> ${f1(av(w.o25))}`);
   }
+  // '-cardhull' (or any variant whose loads carry its build): the seconds its slices ran in, against the same seconds of the
+  // game as it is (whose loads do no hull work), per load mean: does the build after the load show in the frames?
+  { const base = out.filter((r) => r.round !== 'warm-up' && r.v === '' && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
+    for (const v of vars.slice(1)) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && r.res.cardhull && !r.hidden && !r.res.hidden).map((r) => r.res); if (!rs.length) continue;
+      const done = rs.filter((x) => x.cardhull.S && x.cardhull.S.live && x.cardhull.from != null);
+      if (!done.length) { L.push(`cardhull ${v}: the build never finished inside the ${secs} s record (raise &secs=)`); continue; }
+      const mine = done.map((x) => winSec(x, x.cardhull.from, x.cardhull.to)), theirs = done.map((x) => base.map((b) => winSec(b, x.cardhull.from, x.cardhull.to))).flat();
+      const m = (a, k) => f1(av(a.map((x) => x[k])));
+      L.push(`cardhull ${v}: build window ${done.map((x) => f1(x.cardhull.from) + '-' + f1(x.cardhull.to)).join(', ')} s after the splash (${done.length} of ${rs.length} loads finished in the record) · same seconds, ${v} vs default: frames ${m(mine, 'n')} vs ${m(theirs, 'n')}, late ${m(mine, 'l')} vs ${m(theirs, 'l')}, >25 ms ${m(mine, 'o')} vs ${m(theirs, 'o')}, worst ${m(mine, 'w')} vs ${m(theirs, 'w')} ms · work ${done.map((x) => x.cardhull.S.buildMs).join('/')} ms over ${done.map((x) => x.cardhull.S.frames).join('/')} frames`); } }
   if (fail) L.push(fail);
   L.push(navigator.userAgent);
   const txt = L.join('\n');
@@ -464,6 +476,7 @@ const SUITES = {
     't=terrbatch&spot=fest&rounds=2', 'mode=hitch&t=terrbatch&legs=fest,coast', // merged 1 km terrain cells (8 Dec rebuild)
     't=nativeout&spot=pinewood&rounds=2', 't=nativeout&spot=neon&rounds=1&tod=22', 't=nativeout-nativepx&spot=pinewood&rounds=2',
     't=treefade2&spot=pinewood&rounds=2', // tree hand-over round 3: a 0.4 s grow when a tree crosses its swap distance, whole trees at rest, kept in the near set until its shrink ends (docs/perf/LOOKREG-8DEC.md)
+    'mode=start&t=cardhull&secs=45', // idea 5, the build after the load: its frames against the same seconds of the game as it is (it goes live ~15-25 s after the first frame, so a 45 s record; the 40-50 s settle of the step below never sees it)
     't=cardhull&spot=pinewood&rounds=2', // idea 5: far-tree impostor cards trimmed to an 8-vertex outline of their opaque pixels (js/cardhull.js; round 2: built after the load, '-cardhull1' = round 1)
   ],
 };
