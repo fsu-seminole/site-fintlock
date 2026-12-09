@@ -542,6 +542,7 @@ const SUITES = {
   ],
 };
 SUITES.look1 = ['t=cardhull-taacr-nativeout&spot=pinewood&rounds=2', 't=cardhull-taacr-nativeout&spot=neon&rounds=1&tod=22', 't=cardhull-taacr-nativeout&spot=fest&rounds=2', 'mode=hitch&t=cardhull,taacr,nativeout&legs=fest,city']; // 9 Dec: the sharper-picture set paid for by -cardhull (laptop ideas run: cardhull -1.67 ms, taacr +0.50, nativeout +0.55 at pinewood), all three together against the default
+SUITES.gfx1 = ['mode=gpu', 'mode=gpu&t=gfx1', 't=gfx1&spot=pinewood&rounds=2', 't=gfx1&spot=neon&rounds=1&tod=22', 't=gfx1&spot=fest&rounds=2']; // 9 Dec (docs/perf/GFX-9DEC.md): picture polish at no frame cost, clarity + day grade + night grade together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the last pass, 'canvas {r:1:5}')
 SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
 SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
@@ -564,7 +565,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start or bench.html?suite=start2.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2 or bench.html?suite=gfx1.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
