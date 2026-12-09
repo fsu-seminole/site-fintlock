@@ -283,7 +283,7 @@
       window.__heroTxt = fetch('./data/hero.txt', heroAb ? { signal: heroAb.signal } : undefined).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     }
     var SRC = /-(src|chkbake)(-|$)/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=85719318ca']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=3be9bb48fc']);
     // (8 Dec) EZ-Tree (3.8 MB raw, 2.8 MB brotli) is only used after the first frame, so it no longer shares the line with
     // the files the first frame waits for: drive.js starts it once the world file and the Serata body are in
     // (window.__ezLate). '-ezpreold' = preloaded at time zero, as before.
@@ -428,7 +428,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(/(^#|-)probe(-|$)/.test(location.hash) ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=85719318ca") : (src ? "./js/main.js" : "./js/lab.min.js?v=c9ef69bd6c")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(/(^#|-)probe(-|$)/.test(location.hash) ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=3be9bb48fc") : (src ? "./js/main.js" : "./js/lab.min.js?v=c9ef69bd6c")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>
