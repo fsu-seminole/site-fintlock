@@ -204,12 +204,16 @@ if (MODE === 'hitch') (async () => {
 // with '-startrec' (js/startrec.js): from the frame the splash is gone, 'secs' seconds of frames, the pacer's changes, the
 // render scale, the worst frames with their tags and long tasks. One discarded warm-up load first (fills the HTTP cache,
 // so every measured load starts from a warm cache; each load says what it still fetched), then rounds of every variant in
-// turn (A B C ... A B C). Default list: the game as it is, then each default change since 7 Dec reverted alone; '&t=' gives
+// turn (A B C ... A B C). Default list: the game as it is, then each default change since 7 Dec reverted alone, then the
+// opt-in 'pacestart2' (9 Dec, a gentler pacer start); '&t=' gives
 // the list instead (the game as it is always comes first; 'a-b' = two tokens in one load). dry=1: 5 s, one round, the
 // first two variants (proves the chain, not a measurement).
 if (MODE === 'start') (async () => {
   const DRY = Q.get('dry') === '1', clean = (t) => t.replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, '');
-  const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold'];
+  const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
+  // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
+  // gentler pacer start): the verdict says what a smoother result means for each
+  const isRevert = (v) => v.split('-').every((t) => /old$/.test(t) || /^no[a-z]/.test(t));
   let vars = ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY) vars = vars.slice(0, 2);
   const rounds = DRY ? 1 : Math.max(1, Math.min(4, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || 25) || 25));
   const todQ = (Q.get('tod') || '14').toLowerCase(), todH = todQ === 'live' ? '' : '-tod' + Math.max(0, Math.min(23, Math.floor(+todQ) || 0));
@@ -283,7 +287,9 @@ if (MODE === 'start') (async () => {
     const cmp = (k, floor, lower) => { const a = av(D[k]), b = av(w[k]), nz = Math.max(floor, sp(D[k]), sp(w[k])), d = b - a, good = lower ? d < -nz : d > nz, bad = lower ? d > nz : d < -nz;
       return { v: good ? 1 : bad ? -1 : 0, t: `${good ? 'yes' : bad ? 'no, worse' : 'same'} (${f1(a)} -> ${f1(b)}, noise ±${f1(nz)})` }; };
     const cf = cmp('fr', 15, false), cb = cmp('bl', 0.5, true), cl = cmp('late', 3, true), all = cf.v + cb.v;
-    L.push(`verdict ${w.v} vs default, first 10 s: ${all > 0 && cf.v >= 0 && cb.v >= 0 ? 'SMOOTHER' : all < 0 && cf.v <= 0 && cb.v <= 0 ? 'ROUGHER' : 'no clear difference'} · more frames drawn: ${cf.t} · less time below the full rate: ${cb.t} · fewer late frames: ${cl.t} · >25 ms ${f1(av(D.o25))} -> ${f1(av(w.o25))}`);
+    const vd = all > 0 && cf.v >= 0 && cb.v >= 0 ? 1 : all < 0 && cf.v <= 0 && cb.v <= 0 ? -1 : 0, rv = isRevert(w.v);
+    const means = vd > 0 ? (rv ? ' (undoing it helps: that default change is a suspect)' : ' (turning it on helps)') : vd < 0 ? (rv ? ' (undoing it hurts: that default change is not the cause)' : ' (turning it on hurts)') : '';
+    L.push(`verdict ${w.v} ${rv ? '(revert)' : '(opt-in)'} vs default, first 10 s: ${vd > 0 ? 'SMOOTHER' : vd < 0 ? 'ROUGHER' : 'no clear difference'}${means} · more frames drawn: ${cf.t} · less time below the full rate: ${cb.t} · fewer late frames: ${cl.t}${/pacestart/.test(w.v) ? ' (a pacer change: late counts against its own slot, so load frames a 27.5 rate hides count as late at 55; judge by frames drawn and >25 ms)' : ''} · >25 ms ${f1(av(D.o25))} -> ${f1(av(w.o25))}`);
   }
   if (fail) L.push(fail);
   L.push(navigator.userAgent);
@@ -460,7 +466,7 @@ const SUITES = {
     't=treefade2&spot=pinewood&rounds=2', // tree hand-over round 2: a 0.4 s grow when a tree crosses its swap distance, whole trees at rest (docs/perf/LOOKREG-8DEC.md)
   ],
 };
-SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone (mode=start above)
+SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
