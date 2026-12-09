@@ -14,7 +14,61 @@ button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a
 <iframe id="g" allow="fullscreen"></iframe>
 <div id="bar"><span id="msg">Starting…</span><div id="prog"><i></i></div><span>Keep this tab on screen. Don't touch anything.</span></div>
 <div id="res"><div id="card"></div></div>
-<script>if (!new URLSearchParams(location.search).get('suite')) { // bench.html?suite=...: the suite script below runs instead
+<script>
+// Last results (9 Dec; the owner lost a finished suite result when the laptop slept). Two slots in this browser's
+// localStorage, the bench page's own keys (the game's save is never touched: bench loads stay read-only, '-rosave'):
+//   'gridless-bench-last-suite': the last FINISHED suite (only a finished suite replaces it, so a later try-link or single
+//     bench cannot wipe an hour-long result);
+//   'gridless-bench-last': the newest other result: a suite still running (stored after every step, and for mode=start
+//     steps after every load) or cut short, or a single test opened as its own page (stored when it finishes, and a
+//     mode=start page after every load). Each: suite, build, time, finished or partial with steps (loads) done of all;
+//     text capped at 400k characters. A partial text says PARTIAL in its first line.
+// Opening bench.html (any parameters, or none) shows one line per slot at the top (finished suite first) with a Copy
+// button; it does not change the run that starts, and hides itself after 8 s so nothing sits over the game while it is
+// measured (it comes back with the result). bench.html?last=1 shows both stored results and runs nothing.
+// Only the page the owner opened stores or shows them (not a step page inside a suite's frame).
+window.__benchLast = (() => {
+  const KEYS = { suite: 'gridless-bench-last-suite', last: 'gridless-bench-last' }, CAP = 400000, Q = new URLSearchParams(location.search);
+  const isTop = (() => { try { return window.top === window; } catch (e) { return false; } })();
+  const read = (k) => { try { const o = JSON.parse(localStorage.getItem(KEYS[k]) || 'null'); return o && typeof o.text === 'string' ? o : null; } catch (e) { return null; } };
+  function store(o) { // { suite, build, done, n, of, unit ('steps' | 'loads'), run (id of this run), text }; a finished suite goes to its own slot
+    if (!isTop) return false;
+    let t = String(o.text || ''); if (t.length > CAP) t = t.slice(0, CAP) + `\n(cut here: the stored copy keeps the first ${CAP} characters)`;
+    const v = { v: 2, suite: String(o.suite || '?'), build: String(o.build || '?'), at: Date.now(), done: !!o.done, n: +o.n || 0, of: +o.of || 0, unit: o.unit || 'steps', run: o.run || '', text: t };
+    try { if (o.done && o.isSuite) { localStorage.setItem(KEYS.suite, JSON.stringify(v)); const p = read('last'); if (p && p.run && p.run === v.run) localStorage.removeItem(KEYS.last); } /* its own partials go */
+      else localStorage.setItem(KEYS.last, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  const when = (at) => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const label = (o, k) => `${k === 'suite' ? 'Last finished suite' : 'Last result'}: ${o.suite} · ${when(o.at)} · ${o.done ? 'finished' : 'partial'}${o.of > 1 || !o.done ? ` (${o.n} of ${o.of} ${o.unit || 'steps'})` : ''}`;
+  const copy = (txt, ok) => { const fb = () => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* none */ } ta.remove(); };
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(fb).finally(() => { if (ok) ok.textContent = 'Copied'; }); };
+  const got = isTop ? [['suite', read('suite')], ['last', read('last')]].filter((x) => x[1]) : []; // read once at open: the run that starts may store over them
+  const ONLY = isTop && Q.get('last') === '1';
+  let el = null;
+  if (ONLY) { // bench.html?last=1: the stored results alone
+    document.title = 'Gridless last test results';
+    document.getElementById('g').style.display = 'none'; document.getElementById('bar').style.display = 'none';
+    const res = document.getElementById('res'), card = document.getElementById('card'); document.body.style.overflow = 'auto'; res.style.cssText = 'display:block;position:static;padding:16px'; card.style.cssText = 'max-width:900px;margin:0 auto';
+    if (!got.length) card.innerHTML = '<h1>No stored result</h1><div>Nothing was saved in this browser yet.</div>';
+    else { card.innerHTML = '<div>Press Copy result and paste it to Claude.</div>' + got.map((x, i) => `<h2 style="font-size:20px;margin:22px 0 8px" id="lh${i}"></h2><div><button id="lcp${i}">Copy result</button> <span id="lok${i}"></span></div><textarea id="lta${i}" readonly style="height:300px"></textarea>`).join('');
+      got.forEach(([k, o], i) => { document.getElementById('lh' + i).textContent = label(o, k); document.getElementById('lta' + i).value = o.text; document.getElementById('lcp' + i).onclick = () => copy(o.text, document.getElementById('lok' + i)); }); }
+  } else if (got.length) { // one line per stored result at the top; the run below carries on
+    el = document.createElement('div'); el.id = 'lastres';
+    el.style.cssText = `position:fixed;left:0;right:0;top:${Q.get('suite') ? 44 : 0}px;z-index:7;padding:6px 16px;background:rgba(20,23,28,.92);font-size:14px`;
+    el.innerHTML = got.map((x, i) => `<div style="display:flex;gap:12px;align-items:center;padding:2px 0"><span id="lrl${i}"></span><button id="lrc${i}" style="padding:5px 12px">Copy</button><span id="lrk${i}" style="opacity:.75"></span>${i ? '' : '<span style="flex:1"></span><button id="lrx" style="padding:5px 10px;background:#2a2e35" title="Hide">×</button>'}</div>`).join('');
+    document.body.append(el);
+    got.forEach(([k, o], i) => { document.getElementById('lrl' + i).textContent = label(o, k); document.getElementById('lrc' + i).onclick = () => copy(o.text, document.getElementById('lrk' + i)); });
+    document.getElementById('lrx').onclick = () => { el.remove(); el = null; };
+    setTimeout(() => { if (el && el.style.position !== 'static') el.style.display = 'none'; }, 8000); // nothing over the game while it is measured (and no click can take the focus mid-run)
+  }
+  // the run ended: the lines come back above its result (res: the result layer)
+  function reshow(res) { if (!el || !res) return; el.style.cssText = 'position:static;display:block;padding:8px 16px;margin:0 auto 10px;max-width:900px;background:#14171c;font-size:14px;border-radius:6px'; res.prepend(el); if (getComputedStyle(res).display === 'flex') res.style.flexDirection = 'column'; }
+  // a single test opened as its own page: store its result once it shows (a suite stores its own, step by step)
+  if (isTop && !ONLY && !Q.get('suite')) { const iv = setInterval(() => { const r = document.getElementById('res'), ta = document.getElementById('ta');
+    if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { clearInterval(iv); store({ suite: 'bench.html' + location.search, build: '?', done: true, n: 1, of: 1, text: ta.value }); reshow(r); } }, 2000); }
+  return { store, read, label, reshow, isTop, only: ONLY };
+})();
+</script>
+<script>if (!new URLSearchParams(location.search).get('suite') && !(window.__benchLast || {}).only) { // (?last=1: only the stored result, above) // bench.html?suite=...: the suite script below runs instead
 // One-click A/B/A/B frame-rate test (HANDBOOK §3): same spot, pinned time, nodyn, settle, median of 8 readings.
 // bench.html?t=<token>&spot=<spot>&settle=<s>[&tod=<hour>]   e.g. bench.html?t=roadmerge, bench.html?t=bloom3&spot=neon&tod=22
 const Q = new URLSearchParams(location.search), TOKS = (Q.get('t') || 'roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean), TOK = TOKS.join(', '), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
@@ -213,7 +267,8 @@ if (MODE === 'start') (async () => {
   const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
   // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
   // gentler pacer start): the verdict says what a smoother result means for each
-  const isRevert = (v) => v.split('-').every((t) => /old$/.test(t) || /^no[a-z]/.test(t));
+  const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull', 'cardhull1']; // every opt-in a start link or suite gives (suite=start, start2, ideas); add new ones here
+  const isRevert = (v) => !v.split('-').some((t) => OPTIN.includes(t)); // anything else is read as a revert of a default ('memfreeold', 'pwshold', 'nopipewarm')
   let vars = ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY) vars = vars.slice(0, 2);
   const rounds = DRY ? 1 : Math.max(1, Math.min(4, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || 25) || 25));
   const todQ = (Q.get('tod') || '14').toLowerCase(), todH = todQ === 'live' ? '' : '-tod' + Math.max(0, Math.min(23, Math.floor(+todQ) || 0));
@@ -252,13 +307,13 @@ if (MODE === 'start') (async () => {
   let wl = null; const wake = async () => { if (document.hidden || !navigator.wakeLock || out.length >= runs.length) return; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
   wake(); document.addEventListener('visibilitychange', wake);
   msg.textContent = `About ${Math.round(totalS() / 60)} min: ${LOADS} loads (${vars.length} variants × ${rounds} + a warm-up). Keep this tab on screen.`; await sleep(DRY ? 200 : 3000);
-  try { for (let i = 0; i < runs.length; i++) out.push(await load(runs[i][0], i)); } catch (e) { fail = e.message; }
-  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
+  // the text (partial: after each load, while the run goes on; kept by the page that opened it, js: window.__benchLast / the suite)
+  const report = (partial) => {
   // the text: per load, then per variant, then the verdicts
   const f1 = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1) : '?'), av = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
   const winSec = (s, a, b) => { const R = { n: 0, l: 0, o: 0, w: 0 }; if (a == null || !s.sec) return R; for (let k = Math.floor(a); k <= Math.floor(b) && k < s.sec.length; k++) { const e = s.sec[k]; R.n += e[0]; R.l += e[1]; R.o += e[2]; R.w = Math.max(R.w, e[3]); } return R; }; // per-second rows from the splash (js/startrec.js 'sec')
   const L = [], ok = out.filter((r) => r.res), r0 = (ok[0] || {}).res || {}, I = r0.I || {};
-  L.push(`GRIDLESS-START v1 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
+  L.push(`GRIDLESS-START v1 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads (the run had not ended)` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
   { const w = out[0], m = out.slice(1).filter((r) => r.res);
     L.push(`HTTP cache: warm-up load fetched ${w && w.res ? w.res.net + ' MB from the network (' + w.res.cached + ' MB from the cache)' : '?'}; the measured loads ${m.length ? f1(av(m.map((r) => r.res.net))) + ' MB from the network on average (most ' + f1(Math.max(...m.map((r) => r.res.net))) + ')' : '?'}: ${m.length && Math.max(...m.map((r) => r.res.net)) < 1.5 ? 'warm for all' : 'not warm for every load (see net per load)'}`); }
   L.push('per load: first frame / on screen / splash gone (s from page start) · net MB · frames, late (>1.5x the pacer slot), >25 ms per 5 s · worst frames · long tasks · pacer · scale');
@@ -292,7 +347,7 @@ if (MODE === 'start') (async () => {
     const cf = cmp('fr', 15, false), cb = cmp('bl', 0.5, true), cl = cmp('late', 3, true), all = cf.v + cb.v;
     const vd = all > 0 && cf.v >= 0 && cb.v >= 0 ? 1 : all < 0 && cf.v <= 0 && cb.v <= 0 ? -1 : 0, rv = isRevert(w.v);
     const means = vd > 0 ? (rv ? ' (undoing it helps: that default change is a suspect)' : ' (turning it on helps)') : vd < 0 ? (rv ? ' (undoing it hurts: that default change is not the cause)' : ' (turning it on hurts)') : '';
-    L.push(`verdict ${w.v} ${rv ? '(revert)' : '(opt-in)'} vs default, first 10 s: ${vd > 0 ? 'SMOOTHER' : vd < 0 ? 'ROUGHER' : 'no clear difference'}${means} · more frames drawn: ${cf.t} · less time below the full rate: ${cb.t} · fewer late frames: ${cl.t}${/pacestart/.test(w.v) ? ' (a pacer change: late counts against its own slot, so load frames a 27.5 rate hides count as late at 55; judge by frames drawn and >25 ms)' : ''} · >25 ms ${f1(av(D.o25))} -> ${f1(av(w.o25))}`);
+    L.push(`verdict ${w.v} ${rv ? '(revert)' : '(opt-in)'} vs default, first 10 s: ${vd > 0 ? 'SMOOTHER' : vd < 0 ? 'ROUGHER' : 'no clear difference'}${means} · more frames drawn: ${cf.t} · less time below the full rate: ${cb.t} · fewer late frames: ${cl.t}${/pacestart/.test(w.v) ? ' (a pacer change: late counts against its own slot, so load frames a 27.5 rate hides count as late at 55; judge by frames drawn and >25 ms)' : ''} · >25 ms ${f1(av(D.o25))} -> ${f1(av(w.o25))} · splash gone ${f1(av(D.ff))} -> ${f1(av(w.ff))} s from page start${/splashhold/.test(w.v) ? ' (a longer loading screen: the first 10 s count from its own splash; weigh the smoother start against the later one)' : ''}`);
   }
   // '-cardhull' (or any variant whose loads carry its build): the seconds its slices ran in, against the same seconds of the
   // game as it is (whose loads do no hull work), per load mean: does the build after the load show in the frames?
@@ -305,7 +360,13 @@ if (MODE === 'start') (async () => {
       L.push(`cardhull ${v}: build window ${done.map((x) => f1(x.cardhull.from) + '-' + f1(x.cardhull.to)).join(', ')} s after the splash (${done.length} of ${rs.length} loads finished in the record) · same seconds, ${v} vs default: frames ${m(mine, 'n')} vs ${m(theirs, 'n')}, late ${m(mine, 'l')} vs ${m(theirs, 'l')}, >25 ms ${m(mine, 'o')} vs ${m(theirs, 'o')}, worst ${m(mine, 'w')} vs ${m(theirs, 'w')} ms · work ${done.map((x) => x.cardhull.S.buildMs).join('/')} ms over ${done.map((x) => x.cardhull.S.frames).join('/')} frames`); } }
   if (fail) L.push(fail);
   L.push(navigator.userAgent);
-  const txt = L.join('\n');
+  return { txt: L.join('\n'), ok }; };
+  // after every load: in a suite's frame the suite reads window.__startPartial and keeps it (a sleep mid-run keeps what was measured);
+  // opened on its own, the page keeps it itself
+  const partialOut = () => { try { const t = report(true).txt; window.__startPartial = { n: out.length, of: runs.length, text: t }; const B = window.__benchLast; if (B && B.isTop) B.store({ suite: 'bench.html' + location.search, build: '?', done: false, n: out.length, of: runs.length, unit: 'loads', text: t }); } catch (e) { /* the run goes on */ } };
+  try { for (let i = 0; i < runs.length; i++) { out.push(await load(runs[i][0], i)); if (i < runs.length - 1) partialOut(); } } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
+  const { txt, ok } = report(false);
   document.getElementById('card').style.maxWidth = '960px';
   document.getElementById('card').innerHTML = `<h1>${fail || !ok.length ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Done · some loads not valid (tab hidden)' : 'Done'}</h1>${DRY ? '<div>DRY RUN, not a measurement</div>' : ''}<div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:360px"></textarea>`;
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
@@ -453,7 +514,7 @@ if (MODE === 'gpu') (async () => {
 // failstep=N: step N opens a page that does not exist (checks that a failure is recorded and skipped). fresh=1: start over.
 (() => {
 const Q = new URLSearchParams(location.search), SUITE = (Q.get('suite') || '').replace(/[^a-z0-9]/gi, '');
-if (!SUITE) return;
+if (!SUITE || (window.__benchLast || {}).only) return;
 const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 // perf: every bench owed on 8 Dec (CLAUDE.md "Bench links owed") plus the three opt-ins that never had a link, each at a spot
 // where it shows (parked cars and traffic: the Neon street, measured there headless; drives: the Ashby houses), and
@@ -480,7 +541,9 @@ const SUITES = {
     't=cardhull&spot=pinewood&rounds=2', // idea 5: far-tree impostor cards trimmed to an 8-vertex outline of their opaque pixels (js/cardhull.js; round 2: built after the load, '-cardhull1' = round 1)
   ],
 };
+SUITES.look1 = ['t=cardhull-taacr-nativeout&spot=pinewood&rounds=2', 't=cardhull-taacr-nativeout&spot=neon&rounds=1&tod=22', 't=cardhull-taacr-nativeout&spot=fest&rounds=2', 'mode=hitch&t=cardhull,taacr,nativeout&legs=fest,city']; // 9 Dec: the sharper-picture set paid for by -cardhull (laptop ideas run: cardhull -1.67 ms, taacr +0.50, nativeout +0.55 at pinewood), all three together against the default
 SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
+SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
@@ -501,7 +564,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas or bench.html?suite=start.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start or bench.html?suite=start2.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
@@ -523,7 +586,7 @@ const left = (i, el) => steps.slice(i + 1).reduce((a, s) => a + s.est, 0) + Math
 async function runStep(i) {
   const st = steps[i], t1 = Date.now(), lim = Math.max(st.est * 2.5, st.est + (/mode=hitch/.test(st.run) ? 900 : 600)) * 1000;
   const url = (FAILSTEP === i + 1 ? './bench-no-such-page.html?' : location.pathname + '?') + st.run;
-  g.src = url; let last = '', status = '', text = '';
+  g.src = url; let last = '', status = '', text = '', seenP = -1;
   for (;;) {
     await sleep(1000);
     const el = (Date.now() - t1) / 1000;
@@ -531,6 +594,7 @@ async function runStep(i) {
     sbar.style.width = Math.min(100, 100 * (TOTAL - left(i, el)) / TOTAL) + '%';
     let d = null; try { d = g.contentDocument; } catch (e) { d = null; }
     const m = d && d.getElementById('msg'); if (m && m.textContent) last = m.textContent;
+    { let P = null; try { P = g.contentWindow.__startPartial; } catch (e) { P = null; } if (P && P.n !== seenP) { seenP = P.n; keep(false, { i, n: P.n, of: P.of, text: String(P.text || '').split('\n').filter((l) => l !== navigator.userAgent).join('\n').trim() }); } } // a mode=start step: what it measured so far, kept after every load
     const r = d && d.getElementById('res'), ta = d && d.getElementById('ta');
     if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { const h = d.querySelector('#card h1'); status = h ? h.textContent : 'Done'; text = ta.value; break; }
     if (el > 25 && !m) { status = 'FAILED: the test page did not open'; break; }
@@ -545,14 +609,22 @@ function finish() {
   document.removeEventListener('visibilitychange', onVis); top.remove(); warn.remove(); g.style.display = 'none';
   let gpu = '?'; try { const c = document.createElement('canvas'), x = c.getContext('webgl2') || c.getContext('webgl'), e = x && x.getExtension('WEBGL_debug_renderer_info');
     gpu = x ? x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER) : 'no WebGL'; const lc = x && x.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* keep ? */ }
+  const txt = suiteText(gpu, false);
+  S.done = true; S.txt = txt; save(); keep(true); show();
+}
+// the suite's text: finished, or (partial) what the steps done so far returned
+function suiteText(gpu, partial, cur) {
   const bad = S.res.filter((r) => !/^Done$/.test(r.status) || r.hidden).length, took = Math.round((Date.now() - S.start) / 1000);
-  const txt = `GRIDLESS-SUITE ${SUITE} · ${steps.length} steps · took ${mins(took)} min (expected ${mins(TOTAL)}) · build ${S.build || '?'} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${bad ? ` · ${bad} step(s) not valid` : ''}\n`
+  return `GRIDLESS-SUITE ${SUITE} · ${partial ? `PARTIAL: ${S.res.length} of ${steps.length} steps done${cur ? ` and step ${cur.i + 1} ${cur.n} of ${cur.of} loads` : ''} (the run had not ended)` : steps.length + ' steps'} · took ${mins(took)} min (expected ${mins(TOTAL)}) · build ${S.build || '?'} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${bad ? ` · ${bad} step(s) not valid` : ''}\n`
     + (DRY ? 'DRY RUN, not a measurement (settle 1 s, one round, one 5 s hitch leg)\n' : '')
     + `gpu ${gpu} · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight}\n`
     + S.res.map((r, k) => `== ${k + 1}/${steps.length} ${r.link}${r.run !== r.link.slice(11) ? ` (ran ${r.run})` : ''} · ${r.status}${r.hidden ? ' · TAB HIDDEN, not valid' : ''}${r.again ? ' · ran again after a reload' : ''} · ${clock(r.secs)}\n${r.text || '(no result text)'}`).join('\n')
+    + (cur ? `\n== ${cur.i + 1}/${steps.length} ${steps[cur.i].link} · IN PROGRESS: ${cur.n} of ${cur.of} loads recorded\n${cur.text}` : '')
     + '\n' + navigator.userAgent;
-  S.done = true; S.txt = txt; save(); show();
 }
+// the last result kept in this browser (bench.html?last=1; the line at the top of any bench page): after every step and at the end
+// cur (a mode=start step still running): { i, n, of, text } = that step's loads so far (its page's window.__startPartial)
+const keep = (done, cur) => { const B = window.__benchLast; if (!B) return; B.store({ isSuite: true, run: SUITE + '@' + S.start, suite: 'suite=' + SUITE + (DRY ? ' (dry run)' : ''), build: S.build || '?', done, n: S.res.length, of: steps.length, text: done ? S.txt : suiteText('(read at the end)', true, cur) }); };
 function show() {
   const txt = S.txt, bad = S.res.filter((r) => !/^Done$/.test(r.status) || r.hidden).length, res = $('res');
   top.remove(); warn.remove(); g.style.display = 'none'; document.body.style.overflow = 'auto'; res.style.cssText = 'display:block;position:static;padding:16px';
@@ -565,6 +637,7 @@ function show() {
   $('cp').onclick = () => { const ta = $('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); $('ok').textContent = 'Copied'; };
   $('again').onclick = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* none */ } location.reload(); };
   window.__suite = { done: true, txt, res: S.res };
+  if (window.__benchLast) window.__benchLast.reshow(res); // the stored lines come back above the result
 }
 if (S.done && S.txt) { show(); return; }
 (async () => {
@@ -577,7 +650,7 @@ if (S.done && S.txt) { show(); return; }
     cur = i; curHidden = document.hidden;
     let r; try { r = await runStep(i); } catch (e) { r = { link: steps[i].link, run: steps[i].run, status: 'FAILED: ' + e.message, secs: 0, text: '' }; }
     r.hidden = curHidden; r.again = S.tries > 1; cur = -1;
-    S.res.push(r); S.i++; save();
+    S.res.push(r); S.i++; save(); if (S.i < steps.length) keep(false);
   }
   finish();
 })();
