@@ -463,7 +463,7 @@ const SUITES = {
     'mode=hitch&t=govon,govlate&legs=fest,city&secs=90', 'mode=hitch&t=lowstart66&legs=fest,city', // docs/perf/GOVERNOR-8DEC.md "Round 2"
     't=terrbatch&spot=fest&rounds=2', 'mode=hitch&t=terrbatch&legs=fest,coast', // merged 1 km terrain cells (8 Dec rebuild)
     't=nativeout&spot=pinewood&rounds=2', 't=nativeout&spot=neon&rounds=1&tod=22', 't=nativeout-nativepx&spot=pinewood&rounds=2',
-    't=treefade2&spot=pinewood&rounds=2', // tree hand-over round 2: a 0.4 s grow when a tree crosses its swap distance, whole trees at rest (docs/perf/LOOKREG-8DEC.md)
+    't=treefade2&spot=pinewood&rounds=2', // tree hand-over round 3: a 0.4 s grow when a tree crosses its swap distance, whole trees at rest, kept in the near set until its shrink ends (docs/perf/LOOKREG-8DEC.md)
     't=cardhull&spot=pinewood&rounds=2', // idea 5: far-tree impostor cards trimmed to an 8-vertex outline of their opaque pixels (js/cardhull.js; round 2: built after the load, '-cardhull1' = round 1)
   ],
 };
