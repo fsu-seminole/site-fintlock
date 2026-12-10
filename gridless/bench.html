@@ -80,7 +80,7 @@ const total = runs.length * (SETTLE + N * GAP / 1000 + 12); let t0 = performance
 setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total) + '%'; }, 500);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), med = (a) => { a = [...a].sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : NaN; };
 const perf = () => { try { const e = g.contentDocument && g.contentDocument.getElementById('dhPerf'); return e ? e.innerText : ''; } catch (e) { return ''; } };
-const parse = (s) => { const f = /(\d+) fps/.exec(s), m = /frame ([\d.]+) ms/.exec(s), gp = /GPU ([\d.]+) ms/.exec(s), d = /(\d+) draws/.exec(s), sc = /render (\d+)%/.exec(s); return f ? { fps: +f[1], frame: m ? +m[1] : NaN, gpu: gp ? +gp[1] : NaN, draws: d ? +d[1] : NaN, sc: sc ? +sc[1] : NaN, gl: /WebGL2/.test(s), tier: (/· (low|medium|high) \(/.exec(s) || [])[1] || '?' } : null; };
+const parse = (s) => { const f = /(\d+) fps/.exec(s), m = /frame ([\d.]+) ms/.exec(s), gp = /GPU ([\d.]+) ms/.exec(s), cp = /CPU ([\d.]+) ms/.exec(s), d = /(\d+) draws/.exec(s), sc = /render (\d+)%/.exec(s); return f ? { fps: +f[1], frame: m ? +m[1] : NaN, gpu: gp ? +gp[1] : NaN, cpu: cp ? +cp[1] : NaN, draws: d ? +d[1] : NaN, sc: sc ? +sc[1] : NaN, gl: /WebGL2/.test(s), tier: (/· (low|medium|high) \(/.exec(s) || [])[1] || '?' } : null; };
 async function one(label, hash, i) {
   g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + hash;
   msg.textContent = `Test ${i + 1} of ${runs.length}: loading…`;
@@ -523,6 +523,175 @@ if (MODE === 'lamps') (async () => {
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
   window.__lampsDone = txt;
 })(); else
+// bench.html?mode=regress[&t=all7,a,b-c][&places=neon,pinewood,fest,neon@22:1][&rounds=2][&settle=35][&park=10][&drive=20][&car=serata][&carleg=0|1][&warm=0][&dry=1]
+// (suite=regress; docs/perf/REGRESS-10DEC.md): owner, 10 Dec: "the game doesn't seem like it runs as well since that last update".
+// Steady play, not the start: per place the game as it is against each variant in t, A B B A (round 2 runs the variants in reverse,
+// so a drift as the machine warms cancels), read-only save, pinned hour, nodyn (fixed render scale, as every other A/B step), '-stats',
+// and every load in the same car ('car', default the Serata, as a car token: js/carreg.js carKey), so both sides draw the same body.
+// One unmeasured warm-up load first. Each load: settle, then 'park' s parked (stats readings 1.25 s apart and every drawn frame's
+// interval), then AutoCruise drives from the spot ('drive' s measured after a 3 s start). Frame intervals are taken in the game's own
+// frame callback, only for frames that drew (renderer.info.calls moved: the pacer skips 2 of 3 callbacks on a 165 Hz panel), on the
+// rAF clock. Per leg: median / p95 / p99 frame ms, frames over 33 ms, late frames (over 1.5x the leg's median), GPU and CPU ms, draws,
+// render scale, pacer. 'all7' = every default change since the 7 Dec evening build reverted at once (REVERT7, the doc's section 2);
+// 'a-b' = two tokens in one load; a place is 'spot@hour:rounds'. If his saved car (localStorage 'gridless-settings'.car) is not the
+// pinned car, a parked leg at pinewood on today's game compares the two cars (what his car's body costs); carleg=0 skips it.
+// Verdict per place, conservative: a metric counts only when its difference is past the noise (the larger spread of either side's
+// rounds, at least a floor) AND every B round lies on the same side of every A round; a place is called only when 2+ metrics agree
+// and none disagrees; one metric, or a one-round place (night), is at most "possible".
+if (MODE === 'regress') (async () => {
+  const REVERT7 = ['lowwheelold', 'nokickrear', 'herolazyold', 'ezpreold', 'npcmeshyold', 'packrevold', 'acctailold', 'uismallold', 'wrenold', 'talusold',
+    'lowwheelfullold', 'memfreeold', 'cityevictold', 'cevspeedold', 'cardhullold', 'brakelampold', 'blinklensold', 'blinklens2old', 'taillensold', 'keylegendold', 'crbadgeold'];
+  const DRY = Q.get('dry') === '1', clean = (t) => String(t || '').replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, '');
+  const num = (k, d, lo, hi) => Math.max(lo, Math.min(hi, Q.get(k) != null && Q.get(k) !== '' && Number.isFinite(+Q.get(k)) ? +Q.get(k) : d));
+  const vars = ['', ...(Q.get('t') != null ? Q.get('t') : 'all7').split(',').map(clean).filter(Boolean)];
+  const expand = (v) => v.split('-').flatMap((t) => (t === 'all7' ? REVERT7 : [t])).join('-'), name = (v) => v || 'default';
+  const R0 = DRY ? 1 : num('rounds', 2, 1, 4), settle = num('settle', DRY ? 1 : 35, 0, 300), park = num('park', DRY ? 3 : 10, 3, 60), drive = num('drive', DRY ? 5 : 20, 0, 120), cap = num('cap', 180, 60, 900);
+  const CAR = clean(Q.get('car') || 'serata').toLowerCase(), WARM = !DRY && Q.get('warm') !== '0';
+  const SAVED = (() => { try { return clean(JSON.parse(localStorage.getItem('gridless-settings') || '{}').car || '').toLowerCase(); } catch (e) { return ''; } })();
+  let places = (Q.get('places') || 'neon,pinewood,fest,neon@22:1').split(',').map((p) => { const m = /^([a-z0-9]+)(?:@(\d{1,2}))?(?::(\d))?$/i.exec(p.trim()); return m ? { spot: m[1], tod: Math.min(23, +(m[2] || 14)), rounds: DRY ? 1 : Math.max(1, Math.min(4, +(m[3] || R0))) } : null; }).filter(Boolean);
+  if (DRY && Q.get('places') == null) places = places.slice(0, 1);
+  const NP = Math.max(3, Math.round(park * 1000 / GAP)); // parked readings, 1.25 s apart (10 s = 8, as the A/B steps)
+  const runs = []; for (const P of places) for (let r = 0; r < P.rounds; r++) for (const v of (r % 2 ? [...vars].reverse() : vars)) runs.push({ P, v, car: CAR, round: r + 1, drive });
+  // his own car against the pinned one, today's game, parked at pinewood, A B B A (A = the pinned car)
+  const CARLEG = SAVED && SAVED !== CAR && (Q.get('carleg') === '1' || (!DRY && Q.get('carleg') !== '0'));
+  const CP = { spot: 'pinewood', tod: 14, rounds: DRY ? 1 : 2, carleg: true };
+  if (CARLEG) { places.push(CP); for (let r = 0; r < CP.rounds; r++) for (const c of (r % 2 ? [SAVED, CAR] : [CAR, SAVED])) runs.push({ P: CP, v: c === CAR ? '' : 'car:' + c, car: c, round: r + 1, drive: 0 }); }
+  if (WARM) runs.unshift({ P: places[0], v: '', car: CAR, round: 0, drive: 0, warm: true });
+  const per = (r) => 1.5 + 8 + (r.warm ? 8 : settle + park + (r.drive ? 3 + r.drive : 0)) + 2; // blank, load to the stats line (~3-8 s from a warm cache), settle, parked, driving, end
+  const total = () => runs.reduce((a, r) => a + per(r), 0);
+  const out = []; let fail = '', head = null;
+  t0 = performance.now(); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / total()) + '%'; }, 500);
+  const left = (i) => Math.max(1, Math.round(runs.slice(i).reduce((a, r) => a + per(r), 0) / 60));
+  // every drawn frame's interval on the rAF clock, taken in the game's own frame callback (as grabFresh)
+  function recorder(w) {
+    const R = { dts: [], kind: 'drawn' }; let A = null, orig = null, info = null, c0 = -1, last = 0;
+    try { A = w.__drive.renderer._animation; orig = A && A._animationLoop; info = w.__drive.renderer.info; c0 = info.calls; } catch (e) { /* old build */ }
+    if (orig && info) { A._animationLoop = (t, x) => { orig(t, x); if (info.calls !== c0) { c0 = info.calls; if (last) R.dts.push(t - last); last = t; } }; R.stop = () => { if (A._animationLoop !== orig) A._animationLoop = orig; }; }
+    else { let on = true; R.kind = 'raf'; const tick = (t) => { if (last) R.dts.push(t - last); last = t; if (on) w.requestAnimationFrame(tick); }; w.requestAnimationFrame(tick); R.stop = () => { on = false; }; }
+    return R;
+  }
+  const stat = (dts) => { const s = [...dts].sort((a, b) => a - b), q = (f) => (s.length ? s[Math.min(s.length - 1, Math.floor(f * (s.length - 1)))] : NaN), m = q(0.5);
+    return { n: s.length, med: m, p95: q(0.95), p99: q(0.99), max: s.length ? s[s.length - 1] : NaN, o33: s.filter((d) => d > 33.4).length, late: s.filter((d) => d > m * 1.5).length }; };
+  const pos = (w) => { try { const p = w.__drive.veh.pos; return [p.x, p.z]; } catch (e) { return null; } };
+  // a phase: readings of the stats line every 1.25 s (n of them, or for secs) while the recorder runs
+  async function phase(w, label, i, n, secs) {
+    const rec = recorder(w), rs = [], kmh = [], paces = new Set(), t1 = performance.now(), p0 = pos(w);
+    try { for (let k = 0; secs ? performance.now() - t1 < secs * 1000 : k < n; k++) {
+      msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${label}): ${secs ? 'driving' : 'parked'}, ${secs ? Math.max(0, Math.round(secs - (performance.now() - t1) / 1000)) + ' s' : k + 1 + '/' + n} · about ${left(i)} min left`;
+      await sleep(GAP); const p = parse(perf()); if (p) rs.push(p);
+      try { const D = w.__drive; kmh.push(D.veh.v.length() * 3.6); const pl = D.pace && D.pace(); if (pl) paces.add(pl.replace(/^pace /, '')); } catch (e) { /* no hook */ }
+    } } finally { rec.stop(); }
+    let sc = NaN; try { sc = Math.round(w.__drive.look().getScale() * 100); } catch (e) { /* none */ }
+    const p1 = pos(w), dist = p0 && p1 ? Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) : NaN;
+    return { ...stat(rec.dts), kind: rec.kind, gpu: med(rs.map((r) => r.gpu)), cpu: med(rs.map((r) => r.cpu)), draws: med(rs.map((r) => r.draws)), fps: med(rs.map((r) => r.fps)), sc, kmh: kmh.length ? kmh.reduce((a, b) => a + b, 0) / kmh.length : 0, dist, pace: [...paces].join(' / ') };
+  }
+  const labelOf = (run) => run.warm ? `warm-up (${run.P.spot}, not measured)` : `${run.P.spot}${run.P.tod !== 14 ? ' tod' + run.P.tod : ''} ${run.P.carleg ? 'car ' + run.car : name(run.v)}${run.P.rounds > 1 ? ' #' + run.round : ''}`;
+  async function load(run, i) {
+    const { P, v } = run, label = labelOf(run), log = [];
+    g.src = 'about:blank'; await sleep(1500);
+    g.src = './index.html?b=' + Date.now() + `#drive-atlas-${P.spot}-tod${P.tod}-rosave-nodyn-stats-${run.car}${v && !P.carleg ? '-' + expand(v) : ''}`;
+    const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+      const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 240); if (log.length < 4 && !log.includes(m)) log.push(m); o(...a); };
+      w.addEventListener('error', (e) => log.length < 4 && log.push('onerror: ' + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => log.length < 4 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
+    const hk = setInterval(hook, 50); let hid = document.hidden;
+    try {
+      const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > cap * 1000) throw new Error(`The game did not load (${label}).`); msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${label}): loading, ${Math.round((performance.now() - tl) / 1000)} s · about ${left(i)} min left`; await sleep(500); }
+      const loadS = (performance.now() - tl) / 1000, w = g.contentWindow;
+      if (run.warm) { for (let s = 8; s > 0; s--) { msg.textContent = `Load ${i + 1} of ${runs.length} (${label}): ${s} s · about ${left(i)} min left`; await sleep(1000); } return { ...run, label, loadS, notes: log }; }
+      for (let s = settle; s > 0; s--) { msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${label}): settling, ${s} s · about ${left(i)} min left`; await sleep(1000); hid = hid || document.hidden; }
+      for (let s = 0; s < 30 && !(w.__drive && w.__drive.renderer); s++) await sleep(1000); // the stats line can show before the test hook is set
+      let carNow = '?'; try { carNow = w.__drive.car; } catch (e) { /* none */ }
+      if (!head) { const st = perf(), p = parse(st) || {}, D = w.__drive, be = D && D.renderer && D.renderer.backend, ai = be && be.device && be.device.adapterInfo, cv = g.contentDocument.querySelector('canvas');
+        head = { tier: p.tier || '?', api: be ? (be.isWebGPUBackend ? 'WebGPU' : 'WebGL2') : '?', reason: (/· (?:low|medium|high) \((.*?)\) · /.exec(st) || [])[1] || '?',
+          adapter: ai ? [ai.vendor, ai.architecture, ai.description].filter(Boolean).join(' ') || '?' : '?', canvas: cv ? `${cv.width}x${cv.height}` : '?', sc: p.sc }; }
+      const pk = await phase(w, label, i, NP, 0); hid = hid || document.hidden;
+      let dv = null;
+      if (run.drive) {
+        let cr = null; try { cr = w.__cruise; } catch (e) { cr = null; }
+        let ok = false; for (let k = 0; k < 40 && cr && !ok; k++) { try { ok = !!cr.start(w.__drive.veh) || cr.on; } catch (e) { ok = false; } if (!ok) await sleep(250); }
+        if (!ok) log.push('AutoCruise did not start: no driving leg');
+        else { msg.textContent = `Load ${i + 1} of ${runs.length} (${label}): starting to drive`; await sleep(3000); dv = await phase(w, label, i, 0, run.drive); try { dv.cruiseOn = !!cr.on; const ri = cr.routeInfo && cr.routeInfo(); dv.route = ri ? ri.len : NaN; if (cr.on) cr.stop('bench'); } catch (e) { /* gone */ } }
+      }
+      let errs = []; try { errs = (w.__errs || []).slice(-3).map((e) => 'game: ' + String(e).slice(0, 200)); } catch (e) { /* none */ }
+      return { ...run, label, loadS, carNow, pk, dv, hidden: hid || document.hidden, notes: [...errs, ...log] };
+    } finally { clearInterval(hk); }
+  }
+  const f1 = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1) : '?'), f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '?'), av = (a) => { a = a.filter(Number.isFinite); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; };
+  const legTxt = (x) => (x ? `${f1(x.med)} / ${f1(x.p95)} / ${f1(x.p99)} ms (max ${f1(x.max)}), ${x.n} frames, >33 ms ${x.o33}, late ${x.late} · GPU ${f1(x.gpu)} ms · CPU ${f1(x.cpu)} ms · ${x.draws} draws · ${x.fps} fps · scale ${x.sc}% · pace ${x.pace || '?'}${x.kind !== 'drawn' ? ' · (rAF intervals)' : ''}` : '-');
+  // the metrics a verdict reads (lower is better for all), with their noise floors
+  const METRICS = [['parked GPU', (r) => r.pk.gpu, 0.2, 2], ['parked CPU', (r) => r.pk.cpu, 0.3, 2], ['parked p95', (r) => r.pk.p95, 2, 1], ['driving p95', (r) => (r.dv ? r.dv.p95 : NaN), 2, 1],
+    ['driving late', (r) => (r.dv ? r.dv.late : NaN), 5, 0], ['driving >33 ms', (r) => (r.dv ? r.dv.o33 : NaN), 3, 0], ['driving CPU', (r) => (r.dv ? r.dv.cpu : NaN), 0.3, 2]];
+  const KZ = 2; // a CLEAR difference: over 2x the noise (simulated with A and B from one distribution, 2 rounds each: a place is called
+  // in 0 % of runs when the rounds scatter about as wide as the floors (sd = floor), 1.3 % at twice that; 1x the noise gave 7-16 %)
+  function judge(A, B, oneRound) {
+    const rows = [], hits = [];
+    for (const [nm, get, floor, dp] of METRICS) {
+      const a = A.map(get).filter(Number.isFinite), b = B.map(get).filter(Number.isFinite); if (!a.length || !b.length) continue;
+      const sp = (x) => (x.length > 1 ? Math.max(...x) - Math.min(...x) : 0), nz = Math.max(floor, sp(a), sp(b)), d = av(b) - av(a);
+      const apart = Math.max(...b) < Math.min(...a) ? -1 : Math.min(...b) > Math.max(...a) ? 1 : 0; // every B round on one side of every A round
+      const c = Math.abs(d) > KZ * nz && apart === Math.sign(d) ? Math.sign(d) : 0; if (c) hits.push(c);
+      const fx = (x) => (dp === 2 ? f2(x) : dp === 1 ? f1(x) : String(Math.round(x * 10) / 10));
+      rows.push(`${nm} ${fx(av(a))} -> ${fx(av(b))} (${d >= 0 ? '+' : ''}${(d / nz).toFixed(1)}x noise${c ? (c < 0 ? ', CLEAR: lower' : ', CLEAR: higher') : ''})`);
+    }
+    const lo = hits.filter((h) => h < 0).length, hi = hits.filter((h) => h > 0).length;
+    let vd, called = 0;
+    if (!lo && !hi) vd = 'no clear difference';
+    else if (lo && hi) vd = 'mixed (metrics disagree): no call';
+    else if (oneRound || lo + hi < 2) vd = `possible: B ${lo ? 'better' : 'worse'} on ${lo + hi} metric${lo + hi > 1 ? 's' : ''}, within what chance gives${oneRound ? ' (one round each)' : ''}; rerun`;
+    else { vd = lo ? 'B RUNS BETTER here' : 'B runs worse here'; called = lo ? -1 : 1; }
+    return { vd, called, rows };
+  }
+  const report = (partial) => {
+    const L = [], h = head || {}, ms = out.filter((r) => !r.warm);
+    L.push(`GRIDLESS-REGRESS v2 · ${h.tier || '?'} ${h.api || '?'} · adapter ${h.adapter || '?'} (${h.reason || '?'}) · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight} · canvas ${h.canvas || '?'} · render scale ${h.sc || '?'}% · settle ${settle} s, parked ${NP} readings, driving ${drive} s · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${ms.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
+    L.push(`car: every leg in '${CAR}' · his saved car: ${SAVED || 'none stored'}${CARLEG ? ` (a parked leg at pinewood compares it, today's game)` : SAVED && SAVED !== CAR ? ' (car leg skipped)' : ''}`);
+    for (const v of vars.slice(1)) L.push(`variant ${v}${v.split('-').includes('all7') ? ` (all7 = ${REVERT7.join(' ')})` : ''}`);
+    L.push('per load: frame ms median / p95 / p99 (max), frames, >33 ms, late (>1.5x median) · GPU, CPU ms, draws, fps (medians of the stats line) · render scale · pacer');
+    for (const r of out) {
+      if (r.err) { L.push(`== ${r.label}: NO RESULT · ${r.err}`); continue; }
+      if (r.warm) { L.push(`== ${r.label}: loaded in ${f1(r.loadS)} s${r.notes.length ? ' · ' + r.notes.join(' · ') : ''}`); continue; }
+      L.push(`== ${r.label}: loaded in ${f1(r.loadS)} s · car ${r.carNow}${r.hidden ? ' · TAB HIDDEN, not valid' : ''}`);
+      L.push(`  parked:  ${legTxt(r.pk)}`);
+      if (!r.P.carleg) L.push(`  driving: ${r.dv ? `${Math.round(r.dv.kmh)} km/h, ${Math.round(r.dv.dist)} m${r.dv.cruiseOn ? `, AutoCruise on${Number.isFinite(r.dv.route) ? ', route ' + Math.round(r.dv.route) + ' m' : ''}` : ' (AutoCruise had stopped)'} · ` + legTxt(r.dv) : 'none'}`);
+      if (r.notes.length) L.push('  ' + r.notes.join(' · '));
+    }
+    L.push('summary per place: mean of the rounds, then the difference as a multiple of the noise (the larger spread of either side\'s rounds, at least a floor). A metric is CLEAR only past 2x the noise with every B round on one side of every A round; a place is called only when 2+ metrics are CLEAR the same way and none the other way.');
+    const calls = [];
+    for (const P of places) {
+      const of = (v) => ms.filter((r) => r.P === P && r.v === v && !r.err && !r.hidden), A = of('');
+      const pn = `${P.spot}${P.tod !== 14 ? ' tod' + P.tod : ''}`;
+      if (!A.length) { L.push(`${pn}${P.carleg ? ' (car leg)' : ''}: no valid default load`); continue; }
+      for (const v of (P.carleg ? ['car:' + SAVED] : vars.slice(1))) {
+        const B = of(v); if (!B.length) { L.push(`${pn} ${v}: not finished`); continue; }
+        const j = judge(A, B, Math.min(A.length, B.length) < 2), nm = P.carleg ? `his car (${SAVED}) vs ${CAR}, today's game` : `${v} vs default`;
+        L.push(`${pn} ${nm}: ${j.vd.replace(/^B /, P.carleg ? 'his car ' : 'reverted ').replace(/B (better|worse)/, P.carleg ? 'his car $1' : 'reverted $1')} · ${j.rows.join(', ')}`);
+        if (!P.carleg) calls.push(j);
+      }
+    }
+    if (calls.length) { const b = calls.filter((c) => c.called < 0).length, w = calls.filter((c) => c.called > 0).length, p = calls.filter((c) => /^possible/.test(c.vd)).length;
+      L.push(b || w ? `overall: ${b} of ${calls.length} places run clearly better with the reverts, ${w} clearly worse${p ? `; ${p} only possible (chance level)` : ''}`
+        : `overall: NOTHING CLEARS THE BAR: no place shows a difference between today's game and the reverts bigger than chance${p ? ` (${p} place${p > 1 ? 's' : ''} "possible": rerun to tell)` : ''}`); }
+    if (fail) L.push(fail);
+    L.push(navigator.userAgent);
+    return L.join('\n');
+  };
+  // after every load: kept by the suite (window.__startPartial, also read when the step overruns) or, opened alone, by this page
+  const partialOut = () => { try { const t = report(true); window.__startPartial = { n: out.length, of: runs.length, text: t }; const B = window.__benchLast; if (B && B.isTop) B.store({ suite: 'bench.html' + location.search, build: '?', done: false, n: out.length, of: runs.length, unit: 'loads', text: t }); } catch (e) { /* the run goes on */ } };
+  let wl = null; const wake = async () => { if (document.hidden || !navigator.wakeLock || out.length >= runs.length) return; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
+  wake(); document.addEventListener('visibilitychange', wake);
+  msg.textContent = `About ${Math.round(total() / 60)} min: ${runs.length} loads. Keep this tab on screen.`; await sleep(DRY ? 200 : 2000);
+  for (let i = 0; i < runs.length; i++) {
+    try { out.push(await load(runs[i], i)); } catch (e) { out.push({ ...runs[i], label: labelOf(runs[i]), err: e.message, notes: [] }); if (/did not load/.test(e.message) && out.filter((r) => r.err).length >= 3) { fail = 'Stopped: three loads failed.'; break; } }
+    if (i < runs.length - 1) partialOut();
+  }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
+  const txt = report(false), bad = out.filter((r) => !r.warm && (r.err || r.hidden)).length;
+  document.getElementById('card').style.maxWidth = '960px';
+  document.getElementById('card').innerHTML = `<h1>${fail || out.every((r) => r.err) ? 'Test did not finish' : bad ? `Done · ${bad} of ${runs.length} loads not valid` : 'Done'}</h1>${DRY ? '<div>DRY RUN, not a measurement</div>' : ''}<div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:360px"></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__regressDone = txt;
+})(); else
 // bench.html?mode=gpu[&spot=fest,pinewood,neon][&tod=14][&settle=40][&t=extra,tokens] : GPU ms per render pass (docs/perf/IDEAS-8DEC.md
 // "Step 0"). Each spot loads once with nodyn, the pinned hour and '-gpupass' (js/drive.js: triangles and draws per pass, test hook
 // __drive.gpuPasses), settles, then 8 readings 1.25 s apart of the timestamp pool (render passes; the compute passes are resolved
@@ -637,6 +806,7 @@ SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each defau
 SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
 SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
+SUITES.regress = ['mode=regress']; // 10 Dec (docs/perf/REGRESS-10DEC.md; owner: "doesn't seem like it runs as well since that last update"): steady play in the Serata, the game as it is against every default change since the 7 Dec evening build reverted at once ('all7'), A B B A parked then driving at neon, pinewood and fest by day and A B at neon at night, a warm-up first; if his saved car is not the Serata, a parked A B B A leg at pinewood compares it; 14-18 loads, ~19-23 min
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
@@ -645,11 +815,18 @@ const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ?
   if (P.get('mode') === 'gpu') return ((P.get('spot') || 'fest,pinewood,neon').split(',').filter(Boolean).length) * (n('settle', 40) + 8 * 1.25 + 30);
   if (P.get('mode') === 'start') { if (P.get('dry') === '1') return 3 * (20 + 5 + 4) + 1; const nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 8), r = Math.max(1, Math.min(4, n('rounds', 2))), sc = Math.max(10, Math.min(60, n('secs', 25)));
     return (1 + r * nv) * (20 + sc + 4) + 3; } // the mode's own estimate: per load ~20 s to the splash + the record + 4 s
+  if (P.get('mode') === 'regress') { // the mode's own estimate: per load blank 1.5 + ~8 s to the stats line + settle + parked + driving + 2; a warm-up; his car's leg
+    const dr1 = P.get('dry') === '1', nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 1), r = dr1 ? 1 : Math.max(1, Math.min(4, n('rounds', 2)));
+    const dr = n('drive', dr1 ? 5 : 20), per = 1.5 + 8 + n('settle', dr1 ? 1 : 35) + n('park', dr1 ? 3 : 10) + 2, pl = (P.get('places') || (dr1 ? 'neon' : 'neon,pinewood,fest,neon@22:1')).split(',').filter(Boolean);
+    const loads = pl.reduce((a, p) => a + nv * (dr1 ? 1 : /:(\d)$/.test(p) ? +/:(\d)$/.exec(p)[1] : r), 0);
+    let saved = ''; try { saved = String(JSON.parse(localStorage.getItem('gridless-settings') || '{}').car || '').toLowerCase(); } catch (e) { /* none */ }
+    const carleg = saved && saved !== (P.get('car') || 'serata').toLowerCase() && (P.get('carleg') === '1' || (!dr1 && P.get('carleg') !== '0')) ? (dr1 ? 2 : 4) * per : 0;
+    return loads * (per + (dr ? 3 + dr : 0)) + carleg + (dr1 || P.get('warm') === '0' ? 0 : 19.5) + 2; }
   if (P.get('mode') === 'lamps') return (P.get('t') != null ? P.get('t').split(',').length : 3) * (n('settle', 20) + 70);
   if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
   const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
   return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
-const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
+const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start' || P.get('mode') === 'regress') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
 const mins = (s) => Math.max(1, Math.round(s / 60)), clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 document.title = 'Gridless test suite';
 $('bar').style.display = 'none';
@@ -658,7 +835,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1, bench.html?suite=gfx2 or bench.html?suite=lamps.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1, bench.html?suite=gfx2, bench.html?suite=lamps or bench.html?suite=regress.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
@@ -692,7 +869,9 @@ async function runStep(i) {
     const r = d && d.getElementById('res'), ta = d && d.getElementById('ta');
     if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { const h = d.querySelector('#card h1'); status = h ? h.textContent : 'Done'; text = ta.value; break; }
     if (el > 25 && !m) { status = 'FAILED: the test page did not open'; break; }
-    if (el * 1000 > lim) { status = `FAILED: did not finish in ${mins(lim / 1000)} min (last: ${last || 'nothing'})`; break; }
+    if (el * 1000 > lim) { status = `FAILED: did not finish in ${mins(lim / 1000)} min (last: ${last || 'nothing'})`;
+      if (/mode=regress/.test(st.run)) { try { const P = g.contentWindow.__startPartial; if (P && P.text) { text = String(P.text); status += ` · partial result kept: ${P.n} of ${P.of} loads`; } } catch (e) { /* none */ } } // mode=regress: what was measured is kept
+      break; }
   }
   g.src = 'about:blank'; await sleep(2000);
   text = text.split('\n').filter((l) => l !== navigator.userAgent).join('\n').trim();
