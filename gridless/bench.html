@@ -278,7 +278,7 @@ if (MODE === 'start') (async () => {
   const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
   // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
   // gentler pacer start): the verdict says what a smoother result means for each
-  const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull1', 'treeslice', 'grassslice']; // every opt-in a start link or suite gives (suite=start, start2, start3, ideas); add new ones here
+  const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull1', 'treeslice', 'grassslice', 'startslice2', 'treeearly', 'warmearly', 'warmshow']; // every opt-in a start link or suite gives (suite=start, start2, start3, ideas); add new ones here
   const isRevert = (v) => !v.split('-').some((t) => OPTIN.includes(t)); // anything else is read as a revert of a default ('memfreeold', 'pwshold', 'nopipewarm')
   let vars = ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY) vars = vars.slice(0, 2);
   const rounds = DRY ? 1 : Math.max(1, Math.min(4, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || 25) || 25));
@@ -346,9 +346,14 @@ if (MODE === 'start') (async () => {
   }
   // per variant: means over its loads; verdict vs the game as it is on late frames in the first 10 s
   const rows = vars.map((v) => { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
-    return { v, n: rs.length, late: rs.map((s) => s.late10), fr: rs.map((s) => s.n10), o25: rs.map((s) => s.over10), bl: rs.map((s) => s.below10 ?? NaN), ff: rs.map((s) => s.splash), pace10: rs.map((s) => ((/= ([\d.]+)/.exec(s.pace10 || '') || [])[1] || '?')) }; });
+    return { v, n: rs.length, late: rs.map((s) => s.late10), fr: rs.map((s) => s.n10), o25: rs.map((s) => s.over10), bl: rs.map((s) => s.below10 ?? NaN), ff: rs.map((s) => s.splash), pace10: rs.map((s) => ((/= ([\d.]+)/.exec(s.pace10 || '') || [])[1] || '?')),
+      wq: rs.map((s) => { const m = (s.steps || []).map((x) => /^warm-up queue empty (-?[\d.]+)/.exec(x)).find(Boolean); return m ? +m[1] : NaN; }), // (10 Dec, suite=start4) when the shader warm-up first drained, s from the splash
+      lt: rs.map((s) => { const m = (s.longest || []).map((x) => /^(-?[\d.]+) s (\d+) ms/.exec(x)).find((x) => x && +x[1] >= 0); return m ? +m[2] : NaN; }) }; }); // the longest task that began after the splash cleared (of the 4 longest the load kept; '?' if none of them did)
   L.push('summary (mean of the loads): variant: splash gone s | first 10 s: frames drawn, s below the full pace rate, late, >25 ms | pacer rate at 10 s');
   for (const w of rows) L.push(`${name(w.v)}: ${f1(av(w.ff))} | ${Math.round(av(w.fr))} (${w.fr.join('/')}), ${f1(av(w.bl))} s (${w.bl.join('/')}), ${f1(av(w.late))} (${w.late.join('/')}), ${f1(av(w.o25))} | ${w.pace10.join('/')}`);
+  L.push('summary 2: variant: warm-up queue empty (s from the splash) | longest task begun after the splash cleared (ms; ? = none of the load\'s 4 longest) | frames, late, >25 ms in 10-15 s and 15-20 s');
+  for (const w of rows) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === w.v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res), b = (k, f) => f1(av(rs.map((s) => (s.buckets[k] ? s.buckets[k][f] : NaN))));
+    L.push(`${name(w.v)}: ${f1(av(w.wq))} (${w.wq.map(f1).join('/')}) | ${Number.isFinite(av(w.lt.filter(Number.isFinite))) ? Math.round(av(w.lt.filter(Number.isFinite))) : '?'} (${w.lt.map((x) => (Number.isFinite(x) ? Math.round(x) : '?')).join('/')}) | 10-15 s ${b(2, 'n')}/${b(2, 'late')}/${b(2, 'over25')} · 15-20 s ${b(3, 'n')}/${b(3, 'late')}/${b(3, 'over25')}`); }
   const D = rows[0], sp = (a) => (a.length > 1 ? Math.max(...a) - Math.min(...a) : 0);
   for (const w of rows.slice(1)) {
     if (!w.n || !D.n) { L.push(`verdict ${w.v}: not finished`); continue; }
@@ -804,6 +809,7 @@ SUITES.gfx1 = ['mode=gpu', 'mode=gpu&t=gfx1', 't=gfx1&spot=pinewood&rounds=2', '
 SUITES.gfx2 = ['mode=gpu', 'mode=gpu&t=gfx2', 't=gfx2&spot=pinewood&rounds=2', 't=gfx2&spot=fest&rounds=2', 't=gfx2&spot=neon&rounds=1&tod=22', 'mode=hitch&t=gfx2&legs=fest,city']; // 9 Dec (docs/perf/GFX2-9DEC.md): cloud shadows + far tree shadows + darker towers at night together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the main pass, 'canvas {r:3:8}'), ~23 min
 SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
 SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
+SUITES.start4 = ['mode=start&t=treeslice-grassslice,startslice2&rounds=3']; // 10 Dec (docs/perf/STARTSLICE2-10DEC.md): the game as it is against the start-up slicing of round 1 (-treeslice-grassslice) and round 2 (-startslice2: round 1 + the tree variants grown during the first frame's shader compile, the shader warm-up from the first frame on screen, each late piece shown once its meshes were warmed); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
 SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
 SUITES.regress = ['mode=regress']; // 10 Dec (docs/perf/REGRESS-10DEC.md; owner: "doesn't seem like it runs as well since that last update"): steady play in the Serata, the game as it is against every default change since the 7 Dec evening build reverted at once ('all7'), A B B A parked then driving at neon, pinewood and fest by day and A B at neon at night, a warm-up first; if his saved car is not the Serata, a parked A B B A leg at pinewood compares it; 14-18 loads, ~19-23 min
@@ -835,7 +841,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1, bench.html?suite=gfx2, bench.html?suite=lamps or bench.html?suite=regress.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=start4, bench.html?suite=gfx1, bench.html?suite=gfx2, bench.html?suite=lamps or bench.html?suite=regress.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
