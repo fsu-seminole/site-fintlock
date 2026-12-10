@@ -452,13 +452,18 @@ if (MODE === 'gpu') (async () => {
   try { for (let i = 0; i < spots.length; i++) {
     const spot = spots[i]; g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${spot}-tod${TOD}-rosave-nodyn-stats-gpupass${extra}`;
     msg.textContent = `Spot ${i + 1} of ${spots.length}: loading…`;
+    // (9 Dec, gfx2 round 2) console errors of the load, where three reports WebGPU pipeline / validation errors: a shader that
+    // fails to compile on WebGPU (never tried: -gfxfarsh's grass hook) shows up as 'error:' lines under the spot
+    const elog = [], ehook = () => { try { const w = g.contentWindow; if (!w || w.__beh || w.location.href === 'about:blank') return; w.__beh = 1;
+      const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 240); if (elog.length < 4 && !elog.includes(m)) elog.push(m); o(...a); }; } catch (e) {} };
+    const ehk = setInterval(ehook, 50); const eout = () => { clearInterval(ehk); if (elog.length) parts.push(elog.map((m) => `  ${spot} ${m}`).join('\n')); };
     const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 180000) throw new Error('The game did not load (' + spot + ').'); await sleep(500); }
     for (let s = settle; s > 0; s--) { msg.textContent = `Spot ${i + 1} of ${spots.length}: settling, ${s} s`; await sleep(1000); }
     const w = g.contentWindow; for (let s = 0; s < 60 && !(w.__drive && w.__drive.renderer); s++) await sleep(1000); // the stats line can show before the test hook is set
     const D = w.__drive, R = D && D.renderer, be = R && R.backend, api = be ? (be.isWebGPUBackend ? 'WebGPU' : 'WebGL2') : '?';
     if (!head) head = `${(parse(perf()) || {}).tier || '?'} ${api}`;
-    if (!D || !D.gpuPasses) { parts.push(`== ${spot}: no -gpupass hook (old build?)`); continue; }
-    if (!be.isWebGPUBackend || !be.trackTimestamp) { const p = parse(perf()) || {}; parts.push(`== ${spot}: no GPU timestamps (${api}${be.isWebGPUBackend ? ', no timestamp-query' : ''}) · ${p.fps} fps, ${p.draws} draws`); continue; }
+    if (!D || !D.gpuPasses) { parts.push(`== ${spot}: no -gpupass hook (old build?)`); eout(); continue; }
+    if (!be.isWebGPUBackend || !be.trackTimestamp) { const p = parse(perf()) || {}; parts.push(`== ${spot}: no GPU timestamps (${api}${be.isWebGPUBackend ? ', no timestamp-query' : ''}) · ${p.fps} fps, ${p.draws} draws`); eout(); continue; }
     const by = new Map(), tot = [], comp = [], st = [];
     for (let k = 0; k < N; k++) {
       msg.textContent = `Spot ${i + 1} of ${spots.length}: measuring ${k + 1}/${N}`;
@@ -467,11 +472,12 @@ if (MODE === 'gpu') (async () => {
         for (const l of r.passes) { const m = /^([\d.]+) ms {2}(.*?) {2}\(([\d.]+)\/frame\)(?: {2}(\d+) tris (\d+) draws)?$/.exec(l); if (!m) continue; const e = by.get(m[2]) || { ms: [], n: [], tris: [], draws: [] }; e.ms.push(+m[1]); e.n.push(+m[3]); if (m[4]) { e.tris.push(+m[4]); e.draws.push(+m[5]); } by.set(m[2], e); } }
       const p = parse(perf()); if (p) st.push(p); await sleep(GAP);
     }
-    if (!tot.length) { parts.push(`== ${spot}: no GPU timestamps (WebGPU, the timestamp pool stayed empty)`); continue; }
+    if (!tot.length) { parts.push(`== ${spot}: no GPU timestamps (WebGPU, the timestamp pool stayed empty)`); eout(); continue; }
     const rows = [...by.entries()].map(([l, e]) => ({ l, ms: med(e.ms) * e.ms.length / tot.length /* a pass missing from a reading counts 0 there */, n: med(e.n), tris: e.tris.length ? med(e.tris) : NaN, draws: e.draws.length ? med(e.draws) : NaN })).sort((a, b) => b.ms - a.ms);
     const cm = med(comp.filter(Number.isFinite)), ps = med(st.map((x) => x.gpu)), errs = (() => { try { return (w.__errs || []).length; } catch (e) { return 0; } })();
     parts.push(`== ${spot}: passes ${f2(med(tot))} ms/frame${Number.isFinite(cm) ? ` + compute ${f2(cm)} ms` : ''} · stats GPU ${f2(ps)} ms · ${med(st.map((x) => x.fps))} fps · ${med(st.map((x) => x.draws))} draws${st[0] && st[0].sc ? ` · scale ${st[0].sc}%` : ''} · ${tot.length} readings · errs ${errs}\n`
       + rows.map((r) => `  ${f2(r.ms).padStart(6)} ms  ${r.l}${r.n !== 1 ? ` x${r.n}` : ''}${Number.isFinite(r.tris) ? `  ${Math.round(r.tris)} tris ${Math.round(r.draws)} draws` : ''}`).join('\n'));
+    eout();
   } } catch (e) { fail = e.message; }
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
   const txt = `GRIDLESS-GPU tod${TOD}${extra ? ' ' + extra : ''} · ${head || '?'} · settle ${settle} s · median of ${N}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') + '\n' + navigator.userAgent;
@@ -543,6 +549,7 @@ const SUITES = {
 };
 SUITES.look1 = ['t=cardhull-taacr-nativeout&spot=pinewood&rounds=2', 't=cardhull-taacr-nativeout&spot=neon&rounds=1&tod=22', 't=cardhull-taacr-nativeout&spot=fest&rounds=2', 'mode=hitch&t=cardhull,taacr,nativeout&legs=fest,city']; // 9 Dec: the sharper-picture set paid for by -cardhull (laptop ideas run: cardhull -1.67 ms, taacr +0.50, nativeout +0.55 at pinewood), all three together against the default
 SUITES.gfx1 = ['mode=gpu', 'mode=gpu&t=gfx1', 't=gfx1&spot=pinewood&rounds=2', 't=gfx1&spot=neon&rounds=1&tod=22', 't=gfx1&spot=fest&rounds=2']; // 9 Dec (docs/perf/GFX-9DEC.md): picture polish at no frame cost, clarity + day grade + night grade together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the last pass, 'canvas {r:1:5}')
+SUITES.gfx2 = ['mode=gpu', 'mode=gpu&t=gfx2', 't=gfx2&spot=pinewood&rounds=2', 't=gfx2&spot=fest&rounds=2', 't=gfx2&spot=neon&rounds=1&tod=22', 'mode=hitch&t=gfx2&legs=fest,city']; // 9 Dec (docs/perf/GFX2-9DEC.md): cloud shadows + far tree shadows + darker towers at night together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the main pass, 'canvas {r:3:8}'), ~23 min
 SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
 SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
@@ -566,7 +573,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3 or bench.html?suite=gfx1.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1 or bench.html?suite=gfx2.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
