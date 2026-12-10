@@ -195,6 +195,17 @@ function grab() {
     else w.requestAnimationFrame(() => { if (!done) { done = true; take(); } });
     setTimeout(() => { if (!done) { done = true; if (orig) A._animationLoop = orig; take(); } }, 8000); });
 }
+// lamps mode: like grab(), but copies only once the renderer has drawn a new frame since the call (renderer.info.calls moved): the
+// pacer skips about 2 of 3 frame callbacks on a 165 Hz panel, and a callback that drew nothing would copy a stale or cleared canvas.
+// Gives { img, fresh } (fresh false = the 8 s fallback copied whatever was there) or null when the copy itself failed.
+function grabFresh() {
+  return new Promise((res) => { let done = false; const w = g.contentWindow, c = document.createElement('canvas');
+    const take = (fresh) => { try { const cv = g.contentDocument.querySelector('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); res({ img: c, fresh }); } catch (e) { res(null); } };
+    let A = null, orig = null, info = null, c0 = -1; try { A = w.__drive.renderer._animation; orig = A && A._animationLoop; info = w.__drive.renderer.info; c0 = info.calls; } catch (e) {}
+    if (orig && info) A._animationLoop = (t, x) => { orig(t, x); if (!done && info.calls !== c0) { done = true; A._animationLoop = orig; take(true); } };
+    else w.requestAnimationFrame(() => { if (!done) { done = true; take(false); } });
+    setTimeout(() => { if (!done) { done = true; if (orig) A._animationLoop = orig; take(false); } }, 8000); });
+}
 async function lookRun(tok, i, n) {
   const log = [], name = tok || 'normal'; g.src = 'about:blank'; await sleep(1500);
   g.src = './index.html?b=' + Date.now() + `#drive-atlas-${LOOKCFG.spot}-tod${LOOKCFG.tod}-rosave-nodyn-notraffic-stats${LOOKCFG.extra}${tok ? '-' + tok : ''}`;
@@ -440,6 +451,78 @@ if (MODE === 'cpu') (async () => {
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
 })(); else
+// bench.html?mode=lamps[&t=,nandbg,nandbg-lensflat][&settle=20][&car=serata] (suite=lamps; docs/cars/LAMPFIX-10DEC.md): the Serata's
+// "grainy left tail lamp with black dots" (owner, 9 Dec, his laptop, WebGPU, Low). One load per variant in t (empty = the game as
+// it is; default: as it is, '-nandbg', '-nandbg-lensflat') at the festival at night (tod22), read-only save, no traffic, the
+// Serata, its brake held on (the brake value pinned to 1, as tools/lampcheck.mjs does). For the Chase camera and close behind:
+// 6 frames 0.25 s apart, each copied right after the game's own frame (works on WebGPU), and in each tail lamp's screen box (the
+// car-space lens of js/drive.js projected, a few pixels round it): magenta pixels ('-nandbg' draws every pixel the NaN guard
+// caught magenta: those are the black dots of the game as it is), dark holes (pixels under 35 % of the lamp's bright level
+// with lit pixels on both sides of them within 2 px: the black dots as the eye sees them, in every variant), lit pixels and
+// their mean brightness, per side (left = the car's left); the most over the 6 frames. Magenta in the whole frame too.
+// Reading: magenta > 0 with '-nandbg' and 0 with '-nandbg-lensflat' = the dots are NaN from the normal map in the lens (cause 1
+// in docs/cars/sysreview/R1-LAMPS.md 2G); magenta 0 in both but holes in all = not NaN (edges or the lens itself).
+if (MODE === 'lamps') (async () => {
+  const vars = (Q.get('t') != null ? Q.get('t') : ',nandbg,nandbg-lensflat').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')), settle = Math.max(0, Math.min(300, +(Q.get('settle') || 20) || 0));
+  const car = (Q.get('car') || 'serata').replace(/[^a-z0-9]/gi, ''), parts = []; let fail = '', head = '', nRead = 0;
+  t0 = performance.now(); const tot = vars.length * (settle + 70); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / tot) + '%'; }, 500);
+  // the tail lens in car space (js/drive.js HLENS: |z| 0.45-0.86 m, 0.74-0.84 m up, the rear face); one box per side
+  const LENS = { x: [-2.05, -1.85], y: [0.72, 0.85], z: [0.44, 0.87] };
+  const boxOf = (w, cv, sgn) => { const D = w.__drive, V = D.camera.position.constructor, m = D.model; m.updateMatrixWorld(true); D.camera.updateMatrixWorld(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, front = true;
+    for (const x of LENS.x) for (const y of LENS.y) for (const z of LENS.z) { const v = new V(x, y, z * sgn).applyMatrix4(m.matrixWorld).project(D.camera); if (v.z > 1) front = false; const px = (v.x + 1) / 2 * cv.width, py = (1 - v.y) / 2 * cv.height; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+    const p = 4; return front ? [Math.max(0, Math.floor(x0 - p)), Math.max(0, Math.floor(y0 - p)), Math.min(cv.width, Math.ceil(x1 + p)), Math.min(cv.height, Math.ceil(y1 + p))] : null; };
+  const isMag = (r, g, b) => r > 90 && b > 90 && g < 0.55 * Math.min(r, b) && Math.abs(r - b) < 0.45 * Math.max(r, b);
+  const lampStats = (d, W, bx) => { if (!bx) return null; const [x0, y0, x1, y1] = bx, L = (x, y) => { const i = (y * W + x) * 4; return 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; };
+    const ls = []; let mag = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; ls.push(L(x, y)); if (isMag(d[i], d[i + 1], d[i + 2])) mag++; }
+    if (!ls.length) return null; const srt = [...ls].sort((a, b) => a - b), p90 = srt[Math.floor(srt.length * 0.9)], hi = p90 * 0.5, lo = p90 * 0.35; let lit = 0, sum = 0, holes = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = L(x, y); if (v >= hi) { lit++; sum += v; continue; } if (v >= lo || p90 < 40) continue;
+      const on = (dx, dy) => { for (let k = 1; k <= 2; k++) { const X = x + dx * k, Y = y + dy * k; if (X >= x0 && Y >= y0 && X < x1 && Y < y1 && L(X, Y) >= hi) return true; } return false; };
+      if ((on(-1, 0) && on(1, 0)) || (on(0, -1) && on(0, 1))) holes++; }
+    return { mag, holes, lit, mean: lit ? Math.round(sum / lit) : 0, box: `${x1 - x0}x${y1 - y0}` }; };
+  try { for (let i = 0; i < vars.length; i++) {
+    const v = vars[i], name = v || 'as it is'; g.src = 'about:blank'; await sleep(1500);
+    g.src = './index.html?b=' + Date.now() + `#drive-atlas-fest-tod22-rosave-nodyn-notraffic-nopeds-stats-${car}${v ? '-' + v : ''}`;
+    msg.textContent = `Load ${i + 1} of ${vars.length} (${name}): loading…`;
+    const elog = [], ehook = () => { try { const w = g.contentWindow; if (!w || w.__beh || w.location.href === 'about:blank') return; w.__beh = 1;
+      const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 240); if (elog.length < 4 && !elog.includes(m)) elog.push(m); o(...a); }; } catch (e) {} };
+    const ehk = setInterval(ehook, 50);
+    try {
+      const tl = performance.now(); while (!parse(perf())) { if (performance.now() - tl > 240000) throw new Error('The game did not load (' + name + ').'); await sleep(500); }
+      const w = g.contentWindow; for (let s = 0; s < 60 && !(w.__drive && w.__drive.model && w.__drive.model.userData.materials); s++) await sleep(1000);
+      for (let s = settle; s > 0; s--) { msg.textContent = `Load ${i + 1} of ${vars.length} (${name}): settling, ${s} s`; await sleep(1000); }
+      const D = w.__drive, be = D.renderer.backend, api = be && be.isWebGPUBackend ? 'WebGPU' : 'WebGL2', p = parse(perf()) || {};
+      if (!head) head = `${p.tier || '?'} ${api}${p.sc ? ` · render ${p.sc}%` : ''}`;
+      const U = D.model.userData.materials && D.model.userData.materials.uniforms, pin = (o, val) => { if (!o) return false; Object.defineProperty(o, 'value', { configurable: true, get: () => val, set() {} }); return true; };
+      const hasBrake = pin(U && U.brake, 1); pin(D.LAMPS_U, 1);
+      const rows = [`== ${name}: ${D.car}, ${api}, ${p.fps} fps${hasBrake ? '' : ' · NO BRAKE INPUT on this car (lamps at night only)'}`];
+      for (const [vn, photo] of [['chase', null], ['close behind', [0, 0.75, -0.55, 0.6]]]) {
+        if (photo) D.photo(...photo); else { D.photo(null); D.setCam('chase'); }
+        msg.textContent = `Load ${i + 1} of ${vars.length} (${name}): ${vn}, waiting for the picture to settle`; await sleep(3000);
+        const acc = { L: null, R: null, all: 0 }, rb = { ok: 0, nul: 0, blank: 0, stale: 0 };
+        for (let k = 0; k < 6; k++) { const gr = await grabFresh(); if (!gr) { rb.nul++; await sleep(250); continue; } const img = gr.img; const d = img.getContext('2d').getImageData(0, 0, img.width, img.height).data;
+          let mx = 0; for (let j = 0; j < d.length; j += 16) mx = Math.max(mx, d[j], d[j + 1], d[j + 2]); if (mx < 5) { rb.blank++; await sleep(250); continue; }
+          if (gr.fresh) rb.ok++; else rb.stale++; nRead++;
+          let all = 0; for (let j = 0; j < d.length; j += 16) if (isMag(d[j], d[j + 1], d[j + 2])) all++; acc.all = Math.max(acc.all, all * 4);
+          for (const [s, sg] of [['L', -1], ['R', 1]]) { const st = lampStats(d, img.width, boxOf(w, img, sg)); if (!st) continue; const a = acc[s]; acc[s] = a ? { mag: Math.max(a.mag, st.mag), holes: Math.max(a.holes, st.holes), lit: Math.max(a.lit, st.lit), mean: Math.max(a.mean, st.mean), box: st.box } : st; }
+          await sleep(250); }
+        const f = (s) => (s ? `${s.mag} magenta, ${s.holes} holes, ${s.lit} lit px (mean ${s.mean}), box ${s.box}` : 'not on screen');
+        const rbt = rb.ok === 6 ? 'read-back: 6/6 ok' : `READ-BACK FAILED ${6 - rb.ok}/6 (${rb.nul} copies failed, ${rb.blank} black frames, ${rb.stale} without a new frame)`;
+        rows.push(`  ${vn}: ${rbt} · left lamp ${f(acc.L)} · right lamp ${f(acc.R)} · magenta in the whole frame ~${acc.all}`);
+      }
+      D.photo(null); rows.push(...elog.map((m) => '  ' + m)); try { const n = (w.__errs || []).length; if (n) rows.push(`  game errors: ${n}`); } catch (e) {}
+      parts.push(rows.join('\n'));
+    } finally { clearInterval(ehk); }
+  } } catch (e) { fail = e.message; }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  if (!fail && !nRead) fail = 'No frame could be read back from the game (every copy failed or was black).';
+  const txt = `GRIDLESS-LAMPS ${car} tod22 brake held · ${head || '?'}${document.hidden ? ' · TAB HIDDEN' : ''}\n` + parts.join('\n') + (fail ? '\n' + fail : '') +
+    '\nRead the per-lamp counts: the whole-frame magenta count is inflated by the night bloom (pink-lit pixels round every lamp pass the magenta test).\n' + navigator.userAgent;
+  document.getElementById('card').style.maxWidth = '900px';
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : document.hidden ? 'Not valid: the tab was hidden' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:320px"></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__lampsDone = txt;
+})(); else
 // bench.html?mode=gpu[&spot=fest,pinewood,neon][&tod=14][&settle=40][&t=extra,tokens] : GPU ms per render pass (docs/perf/IDEAS-8DEC.md
 // "Step 0"). Each spot loads once with nodyn, the pinned hour and '-gpupass' (js/drive.js: triangles and draws per pass, test hook
 // __drive.gpuPasses), settles, then 8 readings 1.25 s apart of the timestamp pool (render passes; the compute passes are resolved
@@ -553,6 +636,7 @@ SUITES.gfx2 = ['mode=gpu', 'mode=gpu&t=gfx2', 't=gfx2&spot=pinewood&rounds=2', '
 SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
 SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
+SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
@@ -561,10 +645,11 @@ const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ?
   if (P.get('mode') === 'gpu') return ((P.get('spot') || 'fest,pinewood,neon').split(',').filter(Boolean).length) * (n('settle', 40) + 8 * 1.25 + 30);
   if (P.get('mode') === 'start') { if (P.get('dry') === '1') return 3 * (20 + 5 + 4) + 1; const nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 8), r = Math.max(1, Math.min(4, n('rounds', 2))), sc = Math.max(10, Math.min(60, n('secs', 25)));
     return (1 + r * nv) * (20 + sc + 4) + 3; } // the mode's own estimate: per load ~20 s to the splash + the record + 4 s
+  if (P.get('mode') === 'lamps') return (P.get('t') != null ? P.get('t').split(',').length : 3) * (n('settle', 20) + 70);
   if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
   const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
   return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
-const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start') P.set('dry', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
+const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
 const mins = (s) => Math.max(1, Math.round(s / 60)), clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 document.title = 'Gridless test suite';
 $('bar').style.display = 'none';
@@ -573,7 +658,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1 or bench.html?suite=gfx2.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=gfx1, bench.html?suite=gfx2 or bench.html?suite=lamps.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
