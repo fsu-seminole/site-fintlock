@@ -613,6 +613,8 @@ if (MODE === 'regress') (async () => {
       let dv = null;
       if (run.drive) {
         let cr = null; try { cr = w.__cruise; } catch (e) { cr = null; }
+        // City signals run a 24 s cycle from the real clock (js/furniture.js); start every driving leg at the same phase so legs cover the same road (11 Dec).
+        if (cr && !DRY) { msg.textContent = `Load ${i + 1} of ${runs.length} (${label}): waiting for the traffic-light phase`; const ph = Date.now() % 24000; await sleep((24000 - ph) % 24000); }
         let ok = false; for (let k = 0; k < 40 && cr && !ok; k++) { try { ok = !!cr.start(w.__drive.veh) || cr.on; } catch (e) { ok = false; } if (!ok) await sleep(250); }
         if (!ok) log.push('AutoCruise did not start: no driving leg');
         else { msg.textContent = `Load ${i + 1} of ${runs.length} (${label}): starting to drive`; await sleep(3000); dv = await phase(w, label, i, 0, run.drive); try { dv.cruiseOn = !!cr.on; const ri = cr.routeInfo && cr.routeInfo(); dv.route = ri ? ri.len : NaN; if (cr.on) cr.stop('bench'); } catch (e) { /* gone */ } }
