@@ -278,7 +278,7 @@ if (MODE === 'start') (async () => {
   const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
   // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
   // gentler pacer start): the verdict says what a smoother result means for each
-  const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull1', 'treeslice', 'grassslice', 'startslice2', 'treeearly', 'warmearly', 'warmshow', 'startslice3', 'ss3pace', 'ss3warm', 'ss3show', 'ss3hull', 'startslice4', 'ss4budget', 'ss4extras', 'startslice5', 'ss5warm', 'ss5budget', 'ss5env', 'ss5city', 'ss5extras']; // every opt-in a start link or suite gives (suite=start, start2, start3, ideas); add new ones here
+  const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull1', 'treeslice', 'grassslice', 'startslice2', 'treeearly', 'warmearly', 'warmshow', 'startslice3', 'ss3pace', 'ss3warm', 'ss3show', 'ss3hull', 'startslice4', 'ss4budget', 'ss4extras', 'startslice5', 'ss5share', 'ss5shareoff', 'ss5near', 'ss5budget']; // every opt-in a start link or suite gives (suite=start, start2, start3, ideas); add new ones here
   const isRevert = (v) => !v.split('-').some((t) => OPTIN.includes(t)); // anything else is read as a revert of a default ('memfreeold', 'pwshold', 'nopipewarm')
   let vars = ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY) vars = vars.slice(0, 2);
   const rounds = DRY ? 1 : Math.max(1, Math.min(4, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || 25) || 25));
