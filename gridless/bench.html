@@ -578,6 +578,8 @@ if (MODE === 'regress') (async () => {
   const expand = (v) => v.split('-').flatMap((t) => (t === 'all7' ? REVERT7 : [t])).join('-'), name = (v) => v || 'default';
   const R0 = DRY ? 1 : num('rounds', 2, 1, 4), settle = num('settle', DRY ? 1 : 35, 0, 300), park = num('park', DRY ? 3 : 10, 3, 60), drive = num('drive', DRY ? 5 : 20, 0, 120), cap = num('cap', 180, 60, 900);
   const CAR = clean(Q.get('car') || 'serata').toLowerCase(), WARM = !DRY && Q.get('warm') !== '0';
+  // dyn=1 (14 Dec, suite=pace1): the governor runs as in play ('-govon' beside 'nodyn': render scale and pacer react to the place); q=low|med|high forces the tier
+  const DYN = Q.get('dyn') === '1', QT = { low: 'qlow', med: 'qmed', high: 'qhigh' }[Q.get('q')] || '', EXTRA = (DYN ? '-govon' : '') + (QT ? '-' + QT : '');
   const SAVED = (() => { try { return clean(JSON.parse(localStorage.getItem('gridless-settings') || '{}').car || '').toLowerCase(); } catch (e) { return ''; } })();
   let places = (Q.get('places') || 'neon,pinewood,fest,neon@22:1').split(',').map((p) => { const m = /^([a-z0-9]+)(?:@(\d{1,2}))?(?::(\d))?$/i.exec(p.trim()); return m ? { spot: m[1], tod: Math.min(23, +(m[2] || 14)), rounds: DRY ? 1 : Math.max(1, Math.min(4, +(m[3] || R0))) } : null; }).filter(Boolean);
   if (DRY && Q.get('places') == null) places = places.slice(0, 1);
@@ -606,21 +608,23 @@ if (MODE === 'regress') (async () => {
   const pos = (w) => { try { const p = w.__drive.veh.pos; return [p.x, p.z]; } catch (e) { return null; } };
   // a phase: readings of the stats line every 1.25 s (n of them, or for secs) while the recorder runs
   async function phase(w, label, i, n, secs) {
-    const rec = recorder(w), rs = [], kmh = [], paces = new Set(), t1 = performance.now(), p0 = pos(w);
+    const rec = recorder(w), rs = [], kmh = [], paces = new Set(), t1 = performance.now(), p0 = pos(w), scs = [], ages = []; let pl0 = 0; try { pl0 = w.__drive.paceLog().length; } catch (e) { /* old build */ }
     try { for (let k = 0; secs ? performance.now() - t1 < secs * 1000 : k < n; k++) {
       msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${label}): ${secs ? 'driving' : 'parked'}, ${secs ? Math.max(0, Math.round(secs - (performance.now() - t1) / 1000)) + ' s' : k + 1 + '/' + n} · about ${left(i)} min left`;
       await sleep(GAP); const p = parse(perf()); if (p) rs.push(p);
-      try { const D = w.__drive; kmh.push(D.veh.v.length() * 3.6); const pl = D.pace && D.pace(); if (pl) paces.add(pl.replace(/^pace /, '')); } catch (e) { /* no hook */ }
+      try { const D = w.__drive; kmh.push(D.veh.v.length() * 3.6); const pl = D.pace && D.pace(); if (pl) paces.add(pl.replace(/^pace /, '')); scs.push(Math.round(D.look().getScale() * 100)); if (D.gpuAge) ages.push(D.gpuAge()); } catch (e) { /* no hook */ }
     } } finally { rec.stop(); }
     let sc = NaN; try { sc = Math.round(w.__drive.look().getScale() * 100); } catch (e) { /* none */ }
     const p1 = pos(w), dist = p0 && p1 ? Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) : NaN;
-    return { ...stat(rec.dts), kind: rec.kind, gpu: med(rs.map((r) => r.gpu)), cpu: med(rs.map((r) => r.cpu)), draws: med(rs.map((r) => r.draws)), fps: med(rs.map((r) => r.fps)), sc, kmh: kmh.length ? kmh.reduce((a, b) => a + b, 0) / kmh.length : 0, dist, pace: [...paces].join(' / ') };
+    let plog = []; try { plog = w.__drive.paceLog().slice(pl0).filter((l) => !/^refresh/.test(l)); } catch (e) { /* old build */ }
+    const wall = rec.dts.reduce((a, b) => a + b, 0); // every drawn frame's interval, freezes included
+    return { scLo: scs.length ? Math.min(...scs) : NaN, scHi: scs.length ? Math.max(...scs) : NaN, scMean: scs.length ? scs.reduce((a, b) => a + b, 0) / scs.length : NaN, plog, wfps: wall > 0 ? rec.dts.length * 1000 / wall : NaN, age: ages.length ? Math.max(...ages) : NaN, ...stat(rec.dts), kind: rec.kind, gpu: med(rs.map((r) => r.gpu)), cpu: med(rs.map((r) => r.cpu)), draws: med(rs.map((r) => r.draws)), fps: med(rs.map((r) => r.fps)), sc, kmh: kmh.length ? kmh.reduce((a, b) => a + b, 0) / kmh.length : 0, dist, pace: [...paces].join(' / ') };
   }
   const labelOf = (run) => run.warm ? `warm-up (${run.P.spot}, not measured)` : `${run.P.spot}${run.P.tod !== 14 ? ' tod' + run.P.tod : ''} ${run.P.carleg ? 'car ' + run.car : name(run.v)}${run.P.rounds > 1 ? ' #' + run.round : ''}`;
   async function load(run, i) {
     const { P, v } = run, label = labelOf(run), log = [];
     g.src = 'about:blank'; await sleep(1500);
-    g.src = './index.html?b=' + Date.now() + `#drive-atlas-${P.spot}-tod${P.tod}-rosave-nodyn-stats-${run.car}${v && !P.carleg ? '-' + expand(v) : ''}`;
+    g.src = './index.html?b=' + Date.now() + `#drive-atlas-${P.spot}-tod${P.tod}-rosave-nodyn-stats${EXTRA}-${run.car}${v && !P.carleg ? '-' + expand(v) : ''}`;
     const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
       const o = w.console.error.bind(w.console); w.console.error = (...a) => { const m = 'error: ' + a.map((x) => String(x && x.message || x)).join(' ').slice(0, 240); if (log.length < 4 && !log.includes(m)) log.push(m); o(...a); };
       w.addEventListener('error', (e) => log.length < 4 && log.push('onerror: ' + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => log.length < 4 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
@@ -650,10 +654,11 @@ if (MODE === 'regress') (async () => {
     } finally { clearInterval(hk); }
   }
   const f1 = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1) : '?'), f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '?'), av = (a) => { a = a.filter(Number.isFinite); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; };
-  const legTxt = (x) => (x ? `${f1(x.med)} / ${f1(x.p95)} / ${f1(x.p99)} ms (max ${f1(x.max)}), ${x.n} frames, >33 ms ${x.o33}, late ${x.late} · GPU ${f1(x.gpu)} ms · CPU ${f1(x.cpu)} ms · ${x.draws} draws · ${x.fps} fps · scale ${x.sc}% · pace ${x.pace || '?'}${x.kind !== 'drawn' ? ' · (rAF intervals)' : ''}` : '-');
+  const legTxt = (x) => (x ? `${f1(x.med)} / ${f1(x.p95)} / ${f1(x.p99)} ms (max ${f1(x.max)}), ${x.n} frames, >33 ms ${x.o33}, late ${x.late} · GPU ${f1(x.gpu)} ms · CPU ${f1(x.cpu)} ms · ${x.draws} draws · ${x.fps} fps · scale ${x.sc}% · pace ${x.pace || '?'}${x.kind !== 'drawn' ? ' · (rAF intervals)' : ''}${DYN ? ` · real fps ${f1(x.wfps)} · scale ${x.scLo}-${x.scHi}% (mean ${f1(x.scMean)}) · rate changes ${x.plog.length}${x.plog.length ? ' [' + x.plog.slice(0, 12).join('; ') + ']' : ''}${Number.isFinite(x.age) && x.age > 60 ? ` · GPU reading up to ${x.age} frames old` : ''}` : ''}` : '-');
   // the metrics a verdict reads (lower is better for all), with their noise floors
   const METRICS = [['parked GPU', (r) => r.pk.gpu, 0.2, 2], ['parked CPU', (r) => r.pk.cpu, 0.3, 2], ['parked p95', (r) => r.pk.p95, 2, 1], ['driving p95', (r) => (r.dv ? r.dv.p95 : NaN), 2, 1],
     ['driving late', (r) => (r.dv ? r.dv.late : NaN), 5, 0], ['driving >33 ms', (r) => (r.dv ? r.dv.o33 : NaN), 3, 0], ['driving CPU', (r) => (r.dv ? r.dv.cpu : NaN), 0.3, 2]];
+  if (DYN) METRICS.push(['driving real fps (shown negative: lower = more fps)', (r) => (r.dv ? -r.dv.wfps : NaN), 2, 1], ['driving rate changes', (r) => (r.dv ? r.dv.plog.length : NaN), 1, 0]);
   const KZ = 2; // a CLEAR difference: over 2x the noise (simulated with A and B from one distribution, 2 rounds each: a place is called
   // in 0 % of runs when the rounds scatter about as wide as the floors (sd = floor), 1.3 % at twice that; 1x the noise gave 7-16 %)
   function judge(A, B, oneRound) {
@@ -676,7 +681,7 @@ if (MODE === 'regress') (async () => {
   }
   const report = (partial) => {
     const L = [], h = head || {}, ms = out.filter((r) => !r.warm);
-    L.push(`GRIDLESS-REGRESS v2 · ${h.tier || '?'} ${h.api || '?'} · adapter ${h.adapter || '?'} (${h.reason || '?'}) · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight} · canvas ${h.canvas || '?'} · render scale ${h.sc || '?'}% · settle ${settle} s, parked ${NP} readings, driving ${drive} s · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${ms.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
+    L.push(`GRIDLESS-REGRESS v2${DYN ? ' · PLAY (governor on)' : ''}${QT ? ' · forced ' + QT : ''} · ${h.tier || '?'} ${h.api || '?'} · adapter ${h.adapter || '?'} (${h.reason || '?'}) · screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight} · canvas ${h.canvas || '?'} · render scale ${h.sc || '?'}% · settle ${settle} s, parked ${NP} readings, driving ${drive} s · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${ms.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
     L.push(`car: every leg in '${CAR}' · his saved car: ${SAVED || 'none stored'}${CARLEG ? ` (a parked leg at pinewood compares it, today's game)` : SAVED && SAVED !== CAR ? ' (car leg skipped)' : ''}`);
     for (const v of vars.slice(1)) L.push(`variant ${v}${v.split('-').includes('all7') ? ` (all7 = ${REVERT7.join(' ')})` : ''}`);
     L.push('per load: frame ms median / p95 / p99 (max), frames, >33 ms, late (>1.5x median) · GPU, CPU ms, draws, fps (medians of the stats line) · render scale · pacer');
@@ -697,13 +702,13 @@ if (MODE === 'regress') (async () => {
       for (const v of (P.carleg ? ['car:' + SAVED] : vars.slice(1))) {
         const B = of(v); if (!B.length) { L.push(`${pn} ${v}: not finished`); continue; }
         const j = judge(A, B, Math.min(A.length, B.length) < 2), nm = P.carleg ? `his car (${SAVED}) vs ${CAR}, today's game` : `${v} vs default`;
-        L.push(`${pn} ${nm}: ${j.vd.replace(/^B /, P.carleg ? 'his car ' : 'reverted ').replace(/B (better|worse)/, P.carleg ? 'his car $1' : 'reverted $1')} · ${j.rows.join(', ')}`);
+        L.push(`${pn} ${nm}: ${j.vd.replace(/^B /, P.carleg ? 'his car ' : DYN ? 'the trial ' : 'reverted ').replace(/B (better|worse)/, P.carleg ? 'his car $1' : DYN ? 'the trial $1' : 'reverted $1')} · ${j.rows.join(', ')}`);
         if (!P.carleg) calls.push(j);
       }
     }
     if (calls.length) { const b = calls.filter((c) => c.called < 0).length, w = calls.filter((c) => c.called > 0).length, p = calls.filter((c) => /^possible/.test(c.vd)).length;
-      L.push(b || w ? `overall: ${b} of ${calls.length} places run clearly better with the reverts, ${w} clearly worse${p ? `; ${p} only possible (chance level)` : ''}`
-        : `overall: NOTHING CLEARS THE BAR: no place shows a difference between today's game and the reverts bigger than chance${p ? ` (${p} place${p > 1 ? 's' : ''} "possible": rerun to tell)` : ''}`); }
+      L.push(b || w ? `overall: ${b} of ${calls.length} places run clearly better with ${DYN ? 'the trial' : 'the reverts'}, ${w} clearly worse${p ? `; ${p} only possible (chance level)` : ''}`
+        : `overall: NOTHING CLEARS THE BAR: no place shows a difference between today's game and ${DYN ? 'the trial' : 'the reverts'} bigger than chance${p ? ` (${p} place${p > 1 ? 's' : ''} "possible": rerun to tell)` : ''}`); }
     if (fail) L.push(fail);
     L.push(navigator.userAgent);
     return L.join('\n');
@@ -846,6 +851,7 @@ SUITES.start5 = ['mode=start&t=treeslice-grassslice,startslice3&rounds=3']; // 1
 SUITES.start4 = ['mode=start&t=treeslice-grassslice,startslice2&rounds=3']; // 10 Dec (docs/perf/STARTSLICE2-10DEC.md): the game as it is against the start-up slicing of round 1 (-treeslice-grassslice) and round 2 (-startslice2: round 1 + the tree variants grown during the first frame's shader compile, the shader warm-up from the first frame on screen, each late piece shown once its meshes were warmed); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
 SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
+SUITES.pace1 = ['mode=regress&dyn=1&q=low&t=pacehold-paceback&places=neon@22:2,summit:2&settle=20&park=10&drive=60&carleg=0']; // 14 Dec (docs/perf/PACEHOLD-14DEC.md): real play on Low (governor and pacer live, AutoCruise 60 s) at the night city and Summit, the game as it is against '-pacehold-paceback', A B B A, ~16 min
 SUITES.regress = ['mode=regress']; // 10 Dec (docs/perf/REGRESS-10DEC.md; owner: "doesn't seem like it runs as well since that last update"): steady play in the Serata, the game as it is against every default change since the 7 Dec evening build reverted at once ('all7'), A B B A parked then driving at neon, pinewood and fest by day and A B at neon at night, a warm-up first; if his saved car is not the Serata, a parked A B B A leg at pinewood compares it; 14-18 loads, ~19-23 min
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
