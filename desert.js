@@ -714,7 +714,8 @@ fn breachOrigin()->f32 {
   color=mix(color,vec3f(1,0.83,0.54),lamp);
   if(i<14u){
     color*=1.0-0.85*smoothstep(1.52,2.02,u.rd.w);
-    depth+=part.z*0.08*u.jaw.w;
+    // Rear wheel enters first so the throat covers the bike progressively.
+    depth+=(part.z*0.08-local.x*0.014)*u.jaw.w;
   }
   var out:Vertex;
   out.pos=vec4f(2.0*xy.x/aspect-1.0,1.0-2.0*xy.y,depth-part.z*0.09,1.0);
