@@ -11,13 +11,19 @@ vm.runInNewContext(read('desert.js').split('  var WGSL')[0]+'window.force=()=>{r
 w.force();
 let n=0;
 for(const [width,height] of [[320,640],[390,844],[820,520],[1440,720],[2560,720]]){
+ state.mobile=width<=760;
  let breach=0,catchAt=0;
  for(let i=0;i<6000;i++){
  let t=i/60;
  const u=w.FLDesert.fill(state,t,width,height,0,0,false);
  assert.equal(u.length,68);
  assert(u.every(Number.isFinite));
- if(!breach&&u[63]>0)breach=t;
+ if(!breach&&u[63]>0){
+   breach=t;
+   const center=u[55]*height/width;
+   assert(state.mobile ? center>0.45&&center<0.62 : center>0.6&&center<0.75);
+ }
+ if(state.mobile && u[46]>0)assert(u[45]>0.34 && u[47]*height/width<=0.221);
  if(!catchAt&&u[62]>0)catchAt=t;
  n++;
  }
@@ -42,10 +48,10 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
 // Exercise encoding with a mock GPU, without claiming shader compilation.
 (async()=>{
  const draws=[], pipelines=[],events={},requests=[];
- const pass={setPipeline(){},setBindGroup(){},draw(...args){draws.push(args)},end(){}};
+ const pass={setPipeline(p){this.entry=p.entry},setBindGroup(){},draw(...args){assert.equal(this.entry,({3:"vs",36:"model",72:"armor",672:"terrain"})[args[0]],"Wrong shader for "+args[0]+" vertices");draws.push(args)},end(){}};
  const device={limits:{maxTextureDimension2D:8192},queue:{writeBuffer(){},submit(){}},lost:new Promise(()=>{}),
  createShaderModule({code}){assert(code.includes('@vertex fn terrain'));return {code}},
- createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {getBindGroupLayout(){}}},
+ createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {entry:vertex.entryPoint,getBindGroupLayout(){}}},
  createTexture(){return {createView(){},destroy(){}}},createCommandEncoder(){return{beginRenderPass(){return pass},finish(){}}},
  createBuffer({size}){assert.equal(size,272)},createBindGroup(){}};
  const canvas={getContext(){return{configure(){},getCurrentTexture(){return{createView(){}}}}}};
@@ -65,3 +71,4 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  for(const n of [3,36,72,672])assert(draws.some(d=>d[0]===n));
  console.log('Mock GPU pipelines, draw calls and resolution recovery OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
+

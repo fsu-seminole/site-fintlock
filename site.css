@@ -279,9 +279,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 /* Scene and instruments */
-.bento .t-hero{grid-column:1/-1;min-height:clamp(520px,69svh,820px);justify-content:flex-start}
-.t-hero .epigraph{margin-top:clamp(52px,10svh,108px);max-width:47%}
-.t-hero .epigraph h1{font-size:clamp(34px,4.6vw,70px)}
+.bento .t-hero{grid-column:1/-1;min-height:clamp(510px,min(68svh,54vw),720px);justify-content:flex-start}
+.t-hero .epigraph{margin-top:clamp(30px,5svh,60px);max-width:46%}
+.t-hero .epigraph h1{font-size:clamp(34px,4.15vw,60px);text-wrap:balance}
 .t-hero button,.demo,#example button{color:inherit;background:none;border:0;cursor:pointer;font:inherit;min-height:40px}
 .t-hero .engine,.demo{font:10px var(--wide);letter-spacing:.11em;text-transform:uppercase;opacity:1}
 .t-hero .engine{z-index:3;top:17px}
@@ -312,11 +312,59 @@ body:has(.cinema){overflow:hidden}
 .t-clock>p:first-child{display:none}
 .t-clock .clock{font-size:20px}
 .t-clock .readout{grid-template-columns:repeat(6,minmax(0,1fr));padding:0;border:0}
-@media(max-width:900px){
-.bento .t-clock{display:flex;align-items:stretch;gap:16px}
-.t-clock .readout{grid-template-columns:repeat(3,1fr)}
-.t-hero .engine{position:static;align-self:flex-start;order:1;margin:0}
-.t-hero .epigraph{margin-top:16px;max-width:90%;order:2}
-.t-hero .epigraph h1{font-size:clamp(29px,7vw,40px)}
-.t-hero .epigraph cite{margin-top:10px}
+/* Keep type outside the flight path. The lower edge remains touchable. */
+.t-hero .engine{font-size:9px;letter-spacing:.13em;min-height:44px}
+.t-hero .epigraph{animation:none}
+.t-hero:not(.cinema) .sky::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(105deg,rgba(18,12,9,.35),transparent 53%)}
+.t-hero.ink-dark:not(.cinema) .sky::before{background:linear-gradient(105deg,rgba(255,240,213,.36),transparent 53%)}
+.t-hero .epigraph cite{letter-spacing:.2em}
+.t-hero .engine:focus-visible,.demo:focus-visible,#panel :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.t-hero:has(#panel:not([hidden])){touch-action:auto}
+#panel{overscroll-behavior:contain;z-index:10}
+#panel button{min-height:44px}
+#panel input[type=range]{touch-action:pan-y}
+.t-next{background:var(--tile)}
+.t-clock .readout>div{min-width:0}
+@media(max-width:1040px){
+  .bento .t-clock{display:flex;align-items:stretch;gap:16px}
+  .t-clock .readout{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:760px){
+  .bento{gap:10px;padding-top:10px}
+  .top nav{font-size:9px;letter-spacing:.13em;gap:12px}
+  .wordmark{font-size:13px;letter-spacing:.18em}
+  .top-bar{padding:10px 0}
+  .bento .t-hero{min-height:clamp(475px,68svh,610px);padding:20px}
+  .t-hero>.lbl:not(.engine,.scrub){font-size:8px;letter-spacing:.15em}
+  .t-hero .epigraph{order:0;margin:22px 0 0;max-width:100%}
+  .t-hero .epigraph h1{font-size:clamp(26px,7.6vw,36px);max-width:20ch;line-height:1.06}
+  .t-hero .epigraph cite{margin-top:10px;font-size:8px}
+  .t-hero .engine{position:absolute;inset:auto auto 6px 20px;margin:0;color:#fff6e6;text-shadow:0 1px 4px #170e04;font-size:9px}
+  .t-hero .scrub{bottom:22px;right:16px;color:#fff6e6}
+  .t-hero:not(.cinema) .sky::before{background:linear-gradient(rgba(15,11,12,.4),transparent 44%)}
+  .t-hero.ink-dark:not(.cinema) .sky::before{background:linear-gradient(rgba(255,245,220,.38),transparent 44%)}
+  .t-hero .sky::after{content:"";position:absolute;inset:auto 0 0;height:70px;background:linear-gradient(transparent,rgba(16,9,4,.58));pointer-events:none}
+  .cinema .sky::after{display:none}
+  #panel{inset:auto 10px 10px;width:auto;max-height:calc(100% - 20px);padding:16px}
+  #panel select,#panel input{font-size:16px}
+  .bento .t-clock{padding:16px 18px;gap:12px}
+  .t-clock .clock{font-size:18px}
+  .t-clock .lbl{font-size:8px;letter-spacing:.15em}
+  .t-clock .readout{padding-top:12px;border-top:1px solid var(--line);gap:8px}
+  .t-clock .readout>div:nth-child(-n+3){display:none}
+  .t-clock .readout dd{font-size:11px}
+  .t-proj .info,.t-next,.t-contact{padding:20px}
+  .t-proj .demo{padding:16px 20px}
+  .t-proj .row,.t-proj .lbl,.t-contact .lbl{letter-spacing:.12em;font-size:9px}
+  .t-proj h2{font-size:clamp(16px,4.6vw,21px)}
+  .foot{font-size:8px;letter-spacing:.12em}
+}
+@media(max-width:380px){
+  .top nav{gap:8px;font-size:8px}
+  .wordmark{font-size:12px}
+  .top nav a[aria-current=page]{display:none}
+  .t-hero>.lbl:not(.engine,.scrub){font-size:7.5px;letter-spacing:.1em}
+  .bento .t-hero{padding:16px}
+  .t-hero .epigraph h1{font-size:25px}
+  .t-clock .readout dd{font-size:10px}
 }
