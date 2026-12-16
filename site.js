@@ -207,7 +207,7 @@
         });
         glow += (Math.max(glow, 0.6) - glow) * w;
       }
-      var mobile = window.matchMedia && matchMedia("(max-width: 760px)").matches, hz = mobile ? 0.42 : 0.58;
+      var mobile = window.matchMedia && matchMedia("(max-width: 760px)").matches, hz = mobile ? 0.635 : 0.61;
       // The sun arcs across the right of the scene (morning at the edge, evening toward the middle),
       // so it never sits behind the quote.
       var p = clamp((s.az - 60) / 240, 0, 1);
@@ -215,14 +215,14 @@
       return {
         moon: {
           x: mobile ? 0.84 - mp * 0.2 : 0.93 - mp * 0.24,
-          y: hz - clamp(mn.elev, 0, 80) / 80 * (hz - 0.1),
+          y: hz - clamp(mn.elev, 0, 80) / 80 * (hz - (mobile ? 0.34 : 0.1)),
           k: mn.lit * (mn.waxing ? 1 : -1),
           vis: clamp(mn.elev / 4, 0, 1) * clamp((3 - e) / 8, 0, 1)
         },
         patrol: clamp((-3 - e) / 5, 0, 1),
         date: d, elev: e, az: s.az, hz: hz, mobile: mobile, c: c,
         x: mobile ? 0.84 - p * 0.2 : 0.93 - p * 0.24,
-        y: hz - clamp(e, -12, 80) / 80 * (hz - 0.1),
+        y: hz - clamp(e, -12, 80) / 80 * (hz - (mobile ? 0.34 : 0.1)),
         scale: 1 + 0.25 * clamp(1 - e / 12, 0, 1),
         glow: glow, stars: A[10] + (B[10] - A[10]) * f,
         ink: e >= 14 && !dark ? "dark" : "light",
@@ -465,3 +465,4 @@
     console.log("%cLike poking around under the hood? So do we.\nThis site is plain HTML, CSS and a little JavaScript. No frameworks, no trackers.\nSay hi: contact@fintlock.com  ·  Psst: try fintlock.com/404", "font:14px/1.6 'DM Sans',system-ui,sans-serif;color:#5b6579");
   } catch (e) {}
 })();
+
