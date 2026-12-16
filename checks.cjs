@@ -16,7 +16,7 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
  for(let i=0;i<6000;i++){
  let t=i/60;
  const u=w.FLDesert.fill(state,t,width,height,0,0,false);
- assert.equal(u.length,68);
+ assert.equal(u.length,72);
  assert(u.every(Number.isFinite));
  if(!breach&&u[63]>0){
    breach=t;
@@ -29,7 +29,9 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
    const [dx,dy]=w.FLDesert.spine(u[63],0,u[67]);
    const headX=u[55]+u[58]*dx;
    assert(headX>0.075 && headX<width/height-0.075);
-   assert(!u[61]);
+   if(u[63]>=2.12)assert(!u[61]);
+   if(u[63]<1.9)assert.equal(u[61],1);
+   assert(Math.abs(u[54]-(state.mobile?0.76:1))<1e-6);
    if(state.mobile) assert.equal(u[46],0);
    if(t<20)hold++;
    peak=Math.max(peak,dy);
@@ -37,6 +39,10 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
  if(i%10===0 && u[63]>-1.2 && u[63]<7.5){
    const verts=w.FLDesert.buildSurface(u);
    assert(verts.every(Number.isFinite));
+   const rim=68*65*6;
+   const opposite=rim+32*6;
+   for(let k=0;k<3;k++)assert(Math.abs((verts[rim+k]+verts[opposite+k])/2-u[68+k])<0.006);
+   if(u[63]>1.7 && u[63]<2.1)assert.equal(u[71],1);
    const path=w.FLDesert.spine;
    const a=path(u[63],0,u[67]),b=path(u[63]+0.1,0,u[67]);
    assert(b[0]>a[0] && b[2]>a[2], 'Head must advance throughout the dive');
@@ -93,7 +99,7 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  createShaderModule({code}){assert(code.includes('@vertex fn terrain'));return {code}},
  createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {entry:vertex.entryPoint,getBindGroupLayout(){}}},
  createTexture(){return {createView(){},destroy(){}}},createCommandEncoder(){return{beginRenderPass(){return pass},finish(){}}},
- createBuffer({size}){assert([272,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
+ createBuffer({size}){assert([288,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
  const canvas={getContext(){return{configure(){},getCurrentTexture(){return{createView(){}}}}}};
  const host={querySelector:()=>canvas,getBoundingClientRect:()=>({width:1440,height:720,top:0}),addEventListener(){},classList:{add(){}}};
  const opts={wind:0,quality:'Auto',wire:false};
