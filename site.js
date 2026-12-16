@@ -261,7 +261,7 @@
       raf = requestAnimationFrame(settle);
     }
     host.addEventListener("pointerdown", function (e) {
-      if (e.button) return;
+      if (e.button || e.target.closest("button,#panel")) return;
       cancelAnimationFrame(raf);
       drag = { x: e.clientX, s: scrub, on: scrub !== 0 };
     });
@@ -292,7 +292,7 @@
       tick();
       setInterval(tick, cycle ? 500 : 30000);
     }
-    return { host: host, get: function () { return cur; }, on: function (fn) { subs.push(fn); }, rgb: rgb };
+    return { setTime: function (min) { cycle = false; pin = min == null ? null : [Math.floor(min/60), min%60]; scrub = 0; apply(); if (tick) tick(); }, host: host, get: function () { return cur; }, on: function (fn) { subs.push(fn); }, rgb: rgb };
   })();
   window.FLSky = Sky;
 

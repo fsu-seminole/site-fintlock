@@ -7,7 +7,7 @@
   <meta name="description" content="Fintlock is an independent software studio in Tampa, Florida. Plants in Pocket, Fintley, Gridless, and more in the workshop.">
   <link rel="canonical" href="https://fintlock.com/">
   <meta name="theme-color" content="#0d0907">
-  <meta name="fintlock-version" content="2026.12.07-3f2d0ab">
+  <meta name="fintlock-version" content="2026.12.15-sand01">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fintlock">
   <meta property="og:url" content="https://fintlock.com/">
@@ -20,8 +20,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Michroma&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="site.css?v=3f2d0ab">
-  <script src="site.js?v=3f2d0ab" defer></script>
+  <link rel="stylesheet" href="site.css?v=sand01">
+  <script defer src="studio.js?v=sand01"></script>
+  <script src="site.js?v=sand01" defer></script>
   <script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/gridless/*"}}]},"eagerness":"moderate"}]}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://fintlock.com/#org", "name": "Fintlock", "legalName": "Fintlock LLC", "url": "https://fintlock.com/", "logo": "https://fintlock.com/assets/brand/fintlock-mark.svg", "email": "contact@fintlock.com", "description": "Independent software studio in Tampa, Florida.", "address": {"@type": "PostalAddress", "addressLocality": "Tampa", "addressRegion": "FL", "addressCountry": "US"}}, {"@type": "WebSite", "url": "https://fintlock.com/", "name": "Fintlock", "publisher": {"@id": "https://fintlock.com/#org"}}, {"@type": "MobileApplication", "name": "Plants in Pocket", "url": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "downloadUrl": "https://apps.apple.com/us/app/plants-in-pocket-plant-id/id6790838495", "applicationCategory": "LifestyleApplication", "operatingSystem": "iOS 17 or later", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Identify a plant, check its health, and follow a care plan with reminders.", "author": {"@id": "https://fintlock.com/#org"}, "sameAs": ["https://www.tiktok.com/@plantsinpocket"]}, {"@type": "SoftwareApplication", "name": "Fintley", "url": "https://fintley.app", "applicationCategory": "FinanceApplication", "operatingSystem": "iOS", "description": "Real estate appraisal for iPhone.", "author": {"@id": "https://fintlock.com/#org"}}]}</script>
 </head>
@@ -51,7 +52,20 @@
           <div class="motes"></div>
           <canvas class="gpu" width="1" height="1"></canvas>
         </div>
-        <p class="lbl engine" data-engine hidden>Rendered live &middot; WebGPU</p>
+        <button class="lbl engine" aria-controls="panel" aria-expanded="false" hidden>Scene controls ↗</button>
+        <div id="panel" hidden>
+          <div class="lbl">Beneath the sand</div>
+          <label>Sky <output id="hour">Live</output><input id="sunTime" type="range" min="0" max="1439" value="720"></label>
+          <label>Weather <select disabled id="wind"><option value="0">Clear</option><option value="1">Wind</option><option value="2">Sandstorm</option></select></label>
+          <label>Quality <select disabled id="detail"><option>Auto</option><option>Low</option><option>High</option><option>Ultra</option></select></label>
+          <label>Wireframe <input type="checkbox" disabled id="wire"></label>
+          <output id="stats">CSS landscape</output>
+          <button id="chase" disabled>Trigger encounter</button>
+          <button id="cinema">Cinematic view</button>
+          <button id="resetSky">Reset to live</button>
+          <button id="dismiss">Close</button>
+        </div>
+        <button id="leave" hidden>Exit view ×</button>
         <p class="lbl scrub" data-scrub hidden></p>
         <p class="lbl">Software studio <span>&middot;</span> Tampa, Florida</p>
         <blockquote class="epigraph">
@@ -69,7 +83,7 @@
         <dl class="readout">
           <div><dt class="lbl">Projects</dt><dd>03</dd></div>
           <div><dt class="lbl">Live</dt><dd>01</dd></div>
-          <div><dt class="lbl">Build</dt><dd>3f2d0ab</dd></div>
+          <div><dt class="lbl">Build</dt><dd>sand01</dd></div>
           <div><dt class="lbl">Load</dt><dd data-perf="load">&middot;&middot;&middot;</dd></div>
           <div><dt class="lbl">Weight</dt><dd data-perf="weight">&middot;&middot;&middot;</dd></div>
           <div><dt class="lbl">Render</dt><dd data-perf="engine">CSS</dd></div>
@@ -102,6 +116,7 @@
           <div class="live lbl" data-app-store="6790838495" hidden></div>
           <div class="row"><span class="lbl spice tag-live">Live</span><span class="lbl go">App Store <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
         </div>
+        <button class="demo" data-example="0">Inspect a sample plant ↗</button>
       </article>
 
       <article class="tile t-proj t-gridless" data-spot>
@@ -114,6 +129,7 @@
           <p>An open-world racing game that runs right in your browser. Farm roads, mountain passes, desert, and a neon city.</p>
           <div class="row"><span class="lbl tag-dev">In development</span><span class="lbl">WebGPU &middot; Open world</span></div>
         </div>
+        <button class="demo" data-example="1">Open paint studio ↗</button>
       </article>
 
       <article class="tile t-proj t-fintley" data-spot>
@@ -131,12 +147,13 @@
             <img src="assets/screens/fintley-deal-lab-dark.webp" srcset="assets/screens/fintley-deal-lab-dark-480.webp 480w, assets/screens/fintley-deal-lab-dark.webp 720w" sizes="(max-width: 720px) 30vw, 200px" alt="Fintley Deal Lab with adjustable assumptions" width="720" height="1565" decoding="async" loading=lazy>
           </div>
         </div>
+        <button class="demo" data-example="2">Try a sample deal ↗</button>
       </article>
 
       <div class="tile t-next" data-spot>
         <p class="lbl muted">IV &middot; Beneath the sand</p>
-        <p class="next-title">In the workshop.</p>
-        <div class="meter" aria-hidden="true"><i></i></div>
+        <p class="next-title">Explore the desert.</p>
+        <button class="demo" id="expand">Enter cinematic view ↗</button>
       </div>
 
       <a class="tile t-contact" href="contact.html" data-spot>
@@ -148,9 +165,10 @@
     </section>
 
   </main>
+  <dialog id="example" aria-labelledby="exampleTitle"><form method="dialog"><button>Close ×</button></form><h2 id="exampleTitle"></h2><div id="sample"></div></dialog>
   <footer class="foot wrap">
     <span>&copy; <span data-year>2026</span> Fintlock LLC &middot; Tampa, Florida</span>
-    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Published December 7, 2026">v2026.12.07-3f2d0ab</span></nav>
+    <nav aria-label="Footer"><a href="mailto:contact@fintlock.com">contact@fintlock.com</a><a href="privacy.html">Privacy</a><span class="stamp" title="Showcase preview">v2026.12.15-sand01</span></nav>
   </footer>
 </body>
 </html>
