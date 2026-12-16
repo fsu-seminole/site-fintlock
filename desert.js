@@ -19,6 +19,102 @@
     const k=Math.max(0,Math.min(1,(x-a)/(b-a)));
     return k*k*(3-2*k);
   }
+  // The head moves toward the viewer as it crosses the ridge. Each section
+  // follows the preceding section with a delay. Units are viewport heights.
+  function spine(age, lag, stride) {
+    const t = age-lag;
+    const climb = ease(-1.72,2.7,t);
+    const dive = ease(3.1,6.15,t);
+    const burial = ease(3.0,6.95,age);
+    const x = stride*(t-1.2+0.38*ease(2.2,5.8,t));
+    const y = -0.124+(0.305*climb-0.078*dive)*(1-0.94*burial) - 0.033*ease(0.6,2.8,lag)*climb;
+    const z = 0.148*t + 0.068*ease(0.6,3.5,t);
+    return [x,y,z];
+  }
+
+  // A reusable triangle strip across the exterior, rolled lip and inner cavity.
+  // Lighting and texture are attached to the moving surface, not screen pixels.
+  const steps=64, rings=78, hairs=272;
+  const packed=new Float32Array((rings*(steps+1)+hairs*3)*6);
+  const indices=new Uint16Array((rings-1)*steps*6+hairs*3);
+  const roughness=new Float32Array(rings*(steps+1));
+  const wave=new Float32Array((steps+1)*3);
+  for(let j=0;j<=steps;j++){
+    const a=2*Math.PI*j/steps;
+    wave[3*j]=Math.cos(a);wave[3*j+1]=Math.sin(a);
+    wave[3*j+2]=1+0.029*Math.sin(5*a)+0.012*Math.cos(9*a)+0.017*Math.sin(3*a);
+  }
+  for(let i=0;i<rings;i++)for(let j=0;j<=steps;j++){
+    const k=68-i,c=wave[3*j],s=wave[3*j+1];
+    roughness[i*(steps+1)+j]=Math.sin(k*1.9+7*s+11*c)*Math.sin(c*27-s*8+k*0.53);
+  }
+  let count=0;
+  for(let i=1;i<rings;i++) for(let j=0;j<steps;j++){
+    const b=i*(steps+1)+j, a=b-steps-1;
+    indices.set([a,b,a+1,b,b+1,a+1],count);count+=6;
+  }
+  for(let i=0;i<hairs*3;i++)indices[count++]=rings*(steps+1)+i;
+  function buildSurface(u){
+    const age=u[63], stride=u[67], dir=u[58];
+    const sunSide=(u[4]*u[0]/u[1]-u[55])*dir;
+    const day=ease(-8,12,u[9]), open=ease(-0.55,2.0,age)*(1-ease(4.05,5.8,age));
+    const radius=0.084+0.010*open;
+    let cursor=0;
+    // The final rings turn inward along the head tangent. They share its
+    // reference frame so the teeth cannot slip when the animal pitches down.
+    let x,y,z,tx,ty,tz,bx,by,bz,cx,cy,cz;
+    function frame(lag){
+      [x,y,z]=spine(age,lag,stride);
+      const a=spine(age,lag+0.012,stride), b=spine(age,lag-0.012,stride);
+      tx=b[0]-a[0];ty=b[1]-a[1];tz=b[2]-a[2];
+      const n=Math.hypot(tx,ty,tz);tx/=n;ty/=n;tz/=n;
+      // Project world up onto the normal plane to avoid rolling the jaw during the dive.
+      const l=Math.hypot(tx,tz);
+      bx=-tx*ty/l;by=l;bz=-tz*ty/l;cx=-tz/l;cy=0;cz=tx/l;
+    }
+    function emit(c,s,r,d,value,warm){
+      packed[cursor++]=u[55]+dir*(x+r*(bx*c+cx*s)+d*tx);
+      packed[cursor++]=y+r*(by*c+cy*s)+d*ty;
+      packed[cursor++]=z+r*(bz*c+cz*s)+d*tz;
+      packed[cursor++]=value*(0.66+0.34*day)*warm;
+      packed[cursor++]=value*(0.77-0.055*day);
+      packed[cursor++]=value*(1.08-0.55*day);
+    }
+    for(let i=0;i<rings;i++){
+      const k=68-i;
+      const lag=Math.max(0,k)*0.114;
+      if(k>=0)frame(lag);
+      const ledge=(k%3+3)%3;
+      const roll=Math.min(1,Math.max(0,-k)/9);
+      const lip=k<=0;
+      const base=lip ? radius*(1-Math.pow(roll,1.65)) :
+        radius*(1+0.20*ease(0.1,1.8,lag)+0.02*Math.sin(lag*3.4)-0.024*(ledge===1?1:0));
+      const d=lip ? -0.115*roll*roll+0.009*Math.sin(roll*6.28) : 0;
+      for(let j=0;j<=steps;j++){
+        const c=wave[3*j],s=wave[3*j+1];
+        const grit=roughness[i*(steps+1)+j];
+        const nx=bx*c+cx*s, ny=by*c+cy*s, nz=bz*c+cz*s;
+        const light=Math.max(0,ny*0.78+nx*Math.sign(sunSide)*0.46-nz*0.33);
+        const edge=Math.pow(Math.max(0,1-Math.abs(nz)),4)*Math.max(0,ny);
+        const fold=ledge===1?0.83:ledge===2?1.04:0.96;
+        let tone=(0.135+0.32*light+0.21*edge+0.046*grit)*fold;
+        if(lip)tone=(0.205+0.3*light+0.04*grit)*Math.exp(-roll*6.4)+0.012;
+        emit(c,s,base*wave[3*j+2]*(1+0.014*grit),d,tone,1);
+      }
+    }
+    for(let i=0;i<hairs;i++){
+      const a=i*2.39996323+0.012*Math.sin(i*7.6), inner=i%2;
+      const r=radius*(0.9-0.115*inner);
+      const d=-0.006-inner*0.019;
+      const length=0.39+0.18*Math.sin(47.38*i)+0.09*Math.cos(17*i);
+      const v=(0.47+0.12*Math.cos(a)+0.11*Math.cos(73*i))*(1-inner*0.38);
+      emit(Math.cos(a-0.017),Math.sin(a-0.017),r,d,v,1.04);
+      emit(Math.cos(a+0.017),Math.sin(a+0.017),r,d,v,1.04);
+      emit(Math.cos(a+0.045),Math.sin(a+0.045),r*(1-length*open),d-0.026,v*0.52,1);
+    }
+    return packed;
+  }
+
   function fill(st, t, w, h, scr, ptr, still) {
     var m = st.mobile;
     U[0] = w; U[1] = h; U[2] = still ? 40 : t; U[3] = st.hz;
@@ -46,7 +142,7 @@
     const local = clock - pass * 40;
     const age = local - 12;
     const sign = pass % 2 ? -1 : 1;
-    const vent = aspect * (m ? (sign > 0 ? 0.39 : 0.61) : (sign > 0 ? 0.58 : 0.78));
+    const vent = aspect * (m ? (sign > 0 ? 0.34 : 0.66) : (sign > 0 ? 0.58 : 0.78));
     const from = sign > 0 ? -0.22 : aspect + 0.22;
     const velocity = (vent - from) / 12;
     const active = !still && local < 26;
@@ -54,28 +150,25 @@
     // The first encounter always breaches. On alternate passes the bike outruns the wake.
     const strike = pass % 3 !== 1;
     const swell = strike ? ease(-1.4,0.35,age)*(1-ease(6.3,9.7,age)) : 0;
-    const rise = ease(-1.02,2.65,age);
-    const sink = ease(3.5,7.7,age);
-    const extension = strike && active ? rise*(1-sink) : 0;
-    const reach = Math.min(m ? 0.316 : 0.354, aspect*0.66);
-    const pitch = 0.49 + 0.22*ease(0.3,4.3,age) - 0.12*sink;
-    const caught = strike ? ease(0.34,0.67,age) : 0;
+    const stride = Math.min(0.123, aspect*0.132);
+    const extension = strike && active ? ease(-1.0,1.7,age)*(1-ease(4.1,7.1,age)) : 0;
+    const caught = strike ? ease(-0.02,0.68,age) : 0;
     const rider = strike ? vent+velocity*0.76*Math.min(age,0.4) :
       from + sign*(aspect+0.44)*(local+2.2)/21;
-    const wakeX = strike ? vent+velocity*Math.min(age,0) :
+    const wakeX = strike ? vent+velocity*Math.min(age,0)+sign*stride*Math.max(0,age-0.5)*0.78 :
       from+sign*(aspect+0.44)*local/21;
-    U[54]=pitch; U[55]=vent;
+    U[54]=0; U[55]=vent;
     U[56]=wakeX; U[57]=strength; U[58]=sign; U[59]=extension;
     U[60]=rider; U[61]=strength*(1-caught);
     U[62]=strength*swell*ease(0.02,0.45,age);
     U[63]=strike && active ? age : -100;
-    U[67]=reach;
+    U[67]=stride;
     // Keep the flight path clear of the crown on portrait displays.
     if(m) U[46]*=1-ease(-1.8,0.3,age)*(1-ease(7.4,10.3,age))*(strike?1:0);
     U[64]=options.wind; U[65]=options.wire?1:0; U[66]=still?0:1;
     return U;
   }
-  window.FLDesert = { fill: fill };
+  window.FLDesert = { fill, spine, buildSurface, indices };
 
   var WGSL = /* wgsl */ `
 struct U {
@@ -86,7 +179,7 @@ struct U {
   d1: vec4f, d2: vec4f, d3: vec4f, sun: vec4f,
   fr: vec4f,   // freighter x, y, presence, size
   mn: vec4f,   // moon x, y, lit fraction (signed: + waxing), visibility
-  ex: vec4f,   // patrol, lunar radius, pitch from vertical, vent x
+  ex: vec4f,   // patrol, lunar radius, reserved, vent x
   wm: vec4f,   // wake x, presence, direction, exposed fraction
   rd: vec4f,   // bike x, visibility, dust strength, time from strike
   env: vec4f,
@@ -416,78 +509,20 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let tail = exp(-max(-tq.x, 0.0) * 0.35) * step(tq.x, 0.0) * exp(-tq.y * tq.y / (0.3 + 0.12 * abs(tq.x)));
       c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * u.rd.y);
     }
-    // The ridge occludes a continuous column. Its buried portion has no end cap.
-    let age = u.rd.w;
-    let side = (X-u.ex.w)*u.wm.z;
-    if(age > -1.5 && age < 10.0 && abs(side)<0.48 && y>hz-0.42){
-      let extension = u.wm.w;
-      let origin = dune(u.ex.w+o2,b2,0.11,0.6,7.0);
-      let axis = vec2f(sin(u.ex.z),cos(u.ex.z));
-      let lateral = vec2f(axis.y,-axis.x);
-      let point = vec2f(side,origin-y);
-      let lengthOut = mix(-0.107,u.env.w,extension);
-      let longitudinal = dot(point,axis);
-      let along = lengthOut-longitudinal;
-      // The neck sweeps forward. Material coordinates move with the head.
-      let bend = 0.38*longitudinal*(longitudinal-0.16);
-      let across = dot(point,lateral)-bend;
-      let pixel = 1.0/res.y;
-      let daylight = mix(vec3f(0.29,0.35,0.48),u.sun.rgb,day);
-      let gleam = select(-1.0,1.0,(sunP.x-u.ex.w)*u.wm.z>0.0);
-      let sheet = smoothstep(-pixel,pixel*1.5,line-y);
-      let shade = exp(-abs(y-line-0.014)*35.0-abs(side+0.065*gleam)*6.5);
-      c *= 1.0 - 0.64*extension*shade*(1.0-sheet);
-      if(sheet>0.0 && extension>0.0 && abs(across)<0.085 && along > -0.07){
-        let skin = mix(vec3f(0.125,0.135,0.17),vec3f(0.31,0.205,0.13),day);
-        let collar = 1.0-smoothstep(0.0,0.088,abs(along));
-        let girth = 0.030+0.019*collar+0.003*smoothstep(0.11,0.31,along);
-        let nx = clamp(across/girth,-1.0,1.0);
-        let nz = sqrt(max(0.0,1.0-nx*nx));
-        let erosion = noise(vec2f(along*79.0,across*145.0));
-        let fold = along*88.0 + 0.43*nz + 0.23*sin(along*57.0) + 0.14*erosion;
-        let seam = 1.0-smoothstep(0.0,0.22,abs(fract(fold)-0.5));
-        let detail = 1.0-smoothstep(0.0026,0.006,pixel);
-        let width = girth+0.002*(erosion-0.5)-0.0011*seam*detail;
-        let mantle = (1.0-smoothstep(width-pixel,width+pixel,abs(across)))*smoothstep(-pixel,pixel,along);
-        let light = clamp(0.32*nz+0.67*nx*gleam,0.0,1.0);
-        let edge = pow(abs(nx),5.0)*max(0.0,nx*gleam);
-        var body = skin*(0.29+light+0.23*erosion)*(1.0-0.29*seam*detail);
-        body += daylight*edge*0.34;
-        let falling = noise(vec2f(X*182.0,(y-age*0.19)*18.0));
-        body = mix(body,sandC,0.42*smoothstep(0.48,0.93,falling)*smoothstep(0.06,0.22,along));
-        if(u.env.y>0.5){body+=vec3f(0.6,0.49,0.3)*seam;}
-        c = mix(c,body,mantle*sheet);
-
-        // Oblique opening, irregular weathered lip and two rows of fine inward filaments.
-        let aperture = 0.46+0.30*smoothstep(0.0,2.8,age);
-        let q = vec2f(across,-along/aperture)/0.052;
-        let theta = atan2(q.y,q.x+0.00001);
-        let radius = length(q)*(1.0+0.025*sin(theta*5.0)+0.013*sin(11.0*theta));
-        let aa = pixel/0.052;
-        let rimMask = 1.0-smoothstep(1.0-aa,1.0+aa,radius);
-        let rimLight = 0.52+0.34*gleam*q.x+0.21*q.y;
-        let striation = 0.07*sin(27.0*theta+1.2*sin(9.0*theta));
-        let lip = skin*(0.54+rimLight+striation)+daylight*0.27*rimLight*smoothstep(0.87,1.0,radius);
-        let throat = vec3f(0.013,0.009,0.012)+skin*0.19*pow(radius,3.0);
-        let roots = smoothstep(0.43,0.82,radius)*(1.0-smoothstep(0.79,0.87,radius));
-        let fine = 0.5+0.5*cos(43.0*theta+1.8*sin(11.0*theta)+radius*1.7);
-        let inner = smoothstep(0.32,0.61,radius)*(1.0-smoothstep(0.60,0.70,radius));
-        let fibers = roots*(0.32+0.65*fine)+inner*(0.15+0.14*sin(31.0*theta));
-        let jaw = mix(throat+daylight*fibers*0.64,lip,smoothstep(0.81-aa,0.85+aa,radius));
-        c = mix(c,jaw,rimMask*sheet);
-      }
-      // Sand boils around the origin, then drifts downwind as the column retreats.
-      if(y>origin-0.23 && y<origin+0.15){
-        let plumeAge = max(0.0,age);
-        let cloud = vec2f(side-0.013*plumeAge*u.wm.z,origin-y);
-        let flow = fbm(vec2f(X*13.0-t*0.39,y*18.0+t*0.51));
-        let billow = fbm(vec2f(X*39.0+t*0.31,y*43.0+t*0.64)+flow);
-        let height = 0.048+0.068*flow+0.040*u.rd.z;
-        let dist = cloud/vec2f(0.13+0.018*plumeAge,height);
-        let density = exp(-dot(dist,dist)*1.55)*smoothstep(0.09,0.73,0.64*flow+0.52*billow);
-        let opacity = smoothstep(-1.2,0.38,age)*(1.0-smoothstep(6.6,10.0,age))*(1.0-smoothstep(0.16,0.23,origin-y));
-        c = mix(c,mix(sandC,daylight,0.22*flow),min(0.92,1.32*density*opacity));
-      }
+    // Turbulence runs along the track even after the leading edge has submerged.
+    let age=u.rd.w;
+    if(age > -2.0 && age < 11.0 && abs(y-line)<0.28){
+      let down=(u.wm.x-X)*u.wm.z;
+      let height=line-y;
+      let wind=fbm(vec2f(17.0*X-t*0.41,23.0*y+t*0.8));
+      let billow=fbm(vec2f(X*32.0+t*0.31,y*41.0+t*0.64)+wind);
+      let pulse=smoothstep(-2.0,0.3,age)*(1.0-smoothstep(6.1,11.0,age));
+      let width=0.09+0.075*wind+0.09*smoothstep(2.0,8.0,age);
+      let mound=vec2f((down-0.08)/width,(height-0.032)/(0.053+0.087*wind));
+      let dust=exp(-dot(mound,mound))*smoothstep(0.15,0.83,wind*0.65+billow*0.62);
+      let shade=exp(-abs(height+0.012)*42.0-abs(down-0.14)*5.3);
+      c*=1.0-0.52*shade*u.wm.w;
+      c=mix(c,mix(sandC,u.sun.rgb,0.16*day*wind),min(0.92,1.6*dust*pulse));
     }
   }
   let h3 = dune(X + o3, b3, 0.15, 0.42, 13.0);
@@ -508,7 +543,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let cp = vec2f((0.21 + 0.58 * fi + 0.23 * sin(pp)) * aspect, max(hz - 0.13 - 0.05 * fi, mix(0.0, u.fr.y + 0.36 * u.fr.w + 0.03 + 0.03 * fi, step(0.001, u.fr.z))) + sin(t * 0.6 + fi * 2.0) * 0.006);
       let r = vec2f(X, y) - cp;
       let alert = max(u.wm.w,u.rd.z);
-      let ang = mix(sin(t*0.5+fi*1.7)*0.42+vel*0.25, atan2(u.ex.w-cp.x,b2-0.09-cp.y),alert);
+      let ang = mix(sin(t*0.5+fi*1.7)*0.42+vel*0.25, atan2(u.wm.x-cp.x,b2-0.09-cp.y),alert);
       let bd = vec2f(sin(ang), cos(ang));
       var L = (b2 - 0.04 - cp.y) / bd.y;
       let gy = dune(cp.x + bd.x * L + o2, b2, 0.11, 0.6, 7.0) + 0.035;
@@ -694,6 +729,41 @@ fn ridgeAt(x:f32)->f32 {
   return v.tint;
 }
 
+// Geometry uses the same dune field as the foreground. The sediment sheet
+// hides the contact line and continues downwind after the head disappears.
+struct SurfaceVertex {
+  @builtin(position) pos: vec4f,
+  @location(0) albedo: vec3f,
+  @location(1) world: vec2f,
+}
+@vertex fn burrower(@location(0) p:vec3f,@location(1) color:vec3f)->SurfaceVertex {
+  let origin=dune(u.ex.w+u.a.z*0.003+u.c.w*0.03,u.a.w+0.15-u.c.z*0.06,0.11,0.6,7.0);
+  let y=origin-p.y;
+  var o:SurfaceVertex;
+  o.pos=vec4f(2.0*p.x*u.a.y/u.a.x-1.0,1.0-2.0*y,0.51-p.z*0.29,1.0);
+  o.world=vec2f(p.x,y);
+  o.albedo=color;
+  return o;
+}
+@fragment fn cutbank(v:SurfaceVertex)->@location(0) vec4f {
+  let x=v.world.x;
+  let y=v.world.y;
+  let line=ridgeAt(x);
+  let height=line-y;
+  let t=u.a.z;
+  let wind=fbm(vec2f(17.0*x-t*0.41,23.0*y+t*0.8));
+  let stream=noise(vec2f(x*239.0+t*0.11,y*15.0-t*3.0));
+  let grain=hash(v.pos.xy)-0.5;
+  let boundary=height+(wind-0.5)*0.014;
+  if(boundary<0.0){discard;}
+  let mist=exp(-height*14.0)*(0.42+0.64*wind);
+  let trickle=smoothstep(0.61,0.95,stream)*exp(-height*8.0)*0.58;
+  let sand=mix(u.d1.rgb,u.hor.rgb,0.53);
+  var shaded=mix(v.albedo+grain*0.028,sand,clamp(mist+trickle,0.0,0.93));
+  if(u.env.y>0.5){shaded+=vec3f(0.32,0.22,0.1)*step(0.94,fract(height*70.0));}
+  return vec4f(shaded,smoothstep(0.0,0.014,boundary));
+}
+
 `;
 
   var adapter, device;
@@ -724,20 +794,28 @@ fn ridgeAt(x:f32)->f32 {
   } catch (e) { console.warn("Fintlock desert pipeline:", e); return; }
   var ubuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   var bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
-  const makePipeline = (vertex,fragment)=>device.createRenderPipelineAsync({
-    layout:'auto', vertex:{module,entryPoint:vertex},
+  const makePipeline = (vertex,fragment,buffers=[])=>device.createRenderPipelineAsync({
+    layout:'auto', vertex:{module,entryPoint:vertex,buffers},
     fragment:{module,entryPoint:fragment,targets:[{format,blend:{
       color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
       alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}
     }}]}, depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less-equal'}
   });
-  let models,terrain;
+  let models,terrain,animal;
   try {
-    [terrain, models] = await Promise.all([
+    [terrain, models, animal] = await Promise.all([
       makePipeline("terrain", "slopes"),
-      makePipeline("model", "material")
+      makePipeline("model", "material"),
+      makePipeline("burrower","cutbank",[{arrayStride:24,attributes:[
+        {shaderLocation:0,offset:0,format:"float32x3"},
+        {shaderLocation:1,offset:12,format:"float32x3"}
+      ]}])
     ]);
   } catch(error){console.warn('Scene geometry unavailable',error);return;}
+  const skinBind=device.createBindGroup({layout:animal.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
+  const surface=device.createBuffer({size:packed.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
+  const topology=device.createBuffer({size:indices.byteLength,usage:GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST});
+  device.queue.writeBuffer(topology,0,indices);
   const dunes = device.createBindGroup({layout:terrain.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   const parts = device.createBindGroup({layout:models.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   let depth, scale=1, timings=[], fast=0, stamp=0, animated=false;
@@ -769,6 +847,8 @@ fn ridgeAt(x:f32)->f32 {
     var r = host.getBoundingClientRect();
     ptr += (ptrT-ptr)*(1-Math.exp(-Math.min(100,now-(last||now-16))/400));
     fill(st,(now-t0)/1000,canvas.width,canvas.height,Math.max(0,Math.min(1,-r.top/Math.max(1,r.height))),ptr,reduce&&!animated);
+    const drawAnimal=U[66] && U[63]>-1.2 && U[63]<7.5;
+    if(drawAnimal)device.queue.writeBuffer(surface,0,buildSurface(U));
     device.queue.writeBuffer(ubuf, 0, U);
     var enc = device.createCommandEncoder();
     const view=ctx.getCurrentTexture().createView();
@@ -782,6 +862,13 @@ fn ridgeAt(x:f32)->f32 {
         depthStencilAttachment:{view:depth.createView(),depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}});
       if(U[65] || (options.quality!=='Low' && scale>0.7 && U[9]>-6)){
         geometry.setPipeline(terrain);geometry.setBindGroup(0,dunes);geometry.draw(672,20);
+      }
+      if(drawAnimal){
+        geometry.setPipeline(animal);
+        geometry.setBindGroup(0,skinBind);
+        geometry.setVertexBuffer(0,surface);
+        geometry.setIndexBuffer(topology,'uint16');
+        geometry.drawIndexed(indices.length);
       }
       geometry.setPipeline(models);geometry.setBindGroup(0,parts);
       if(U[61]>0) geometry.draw(36,14);
