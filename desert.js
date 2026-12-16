@@ -11,7 +11,7 @@
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
-  var U = new Float32Array(68);
+  var U = new Float32Array(72);
   const options = window.sceneOptions || {wind:0,quality:'Auto'};
   let replay = false;
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
@@ -55,7 +55,7 @@
   }
   for(let i=0;i<hairs*3;i++)indices[count++]=rings*(steps+1)+i;
   function buildSurface(u){
-    const age=u[63], stride=u[67], dir=u[58];
+    const scale=u[54], age=u[63], stride=u[67], dir=u[58];
     const sunSide=(u[4]*u[0]/u[1]-u[55])*dir;
     const day=ease(-8,12,u[9]), open=ease(-0.55,2.0,age)*(1-ease(4.05,5.8,age));
     const radius=0.084+0.010*open;
@@ -73,9 +73,9 @@
       bx=-tx*ty/l;by=l;bz=-tz*ty/l;cx=-tz/l;cy=0;cz=tx/l;
     }
     function emit(c,s,r,d,value,warm){
-      packed[cursor++]=u[55]+dir*(x+r*(bx*c+cx*s)+d*tx);
-      packed[cursor++]=y+r*(by*c+cy*s)+d*ty;
-      packed[cursor++]=z+r*(bz*c+cz*s)+d*tz;
+      packed[cursor++]=u[55]+dir*scale*(x+r*(bx*c+cx*s)+d*tx);
+      packed[cursor++]=scale*(y+r*(by*c+cy*s)+d*ty);
+      packed[cursor++]=scale*(z+r*(bz*c+cz*s)+d*tz);
       packed[cursor++]=value*(0.66+0.34*day)*warm;
       packed[cursor++]=value*(0.77-0.055*day);
       packed[cursor++]=value*(1.08-0.55*day);
@@ -152,14 +152,21 @@
     const swell = strike ? ease(-1.4,0.35,age)*(1-ease(6.3,9.7,age)) : 0;
     const stride = Math.min(0.123, aspect*0.132);
     const extension = strike && active ? ease(-1.0,1.7,age)*(1-ease(4.1,7.1,age)) : 0;
-    const caught = strike ? ease(-0.02,0.68,age) : 0;
-    const rider = strike ? vent+velocity*0.76*Math.min(age,0.4) :
+    // Keep the bike opaque until it has passed the back of the cavity.
+    const scale = m ? 0.76 : 1;
+    const pull = strike ? ease(0.72,1.68,age) : 0;
+    const head = spine(age,0,stride);
+    U[68]=vent+sign*scale*head[0];
+    U[69]=scale*head[1];
+    U[70]=scale*head[2];
+    U[71]=pull;
+    const rider = strike ? vent+velocity*0.76*Math.min(age,1.68) :
       from + sign*(aspect+0.44)*(local+2.2)/21;
-    const wakeX = strike ? vent+velocity*Math.min(age,0)+sign*stride*Math.max(0,age-0.5)*0.78 :
+    const wakeX = strike ? vent+velocity*Math.min(age,0)+sign*scale*stride*Math.max(0,age-0.5)*0.78 :
       from+sign*(aspect+0.44)*local/21;
-    U[54]=0; U[55]=vent;
+    U[54]=scale; U[55]=vent;
     U[56]=wakeX; U[57]=strength; U[58]=sign; U[59]=extension;
-    U[60]=rider; U[61]=strength*(1-caught);
+    U[60]=rider; U[61]=strike && age>=2.12 ? 0 : strength;
     U[62]=strength*swell*ease(0.02,0.45,age);
     U[63]=strike && active ? age : -100;
     U[67]=stride;
@@ -179,10 +186,11 @@ struct U {
   d1: vec4f, d2: vec4f, d3: vec4f, sun: vec4f,
   fr: vec4f,   // freighter x, y, presence, size
   mn: vec4f,   // moon x, y, lit fraction (signed: + waxing), visibility
-  ex: vec4f,   // patrol, lunar radius, reserved, vent x
+  ex: vec4f,   // patrol, lunar radius, body scale, vent x
   wm: vec4f,   // wake x, presence, direction, exposed fraction
   rd: vec4f,   // bike x, visibility, dust strength, time from strike
   env: vec4f,
+  jaw: vec4f, // projected mouth x, height, depth and capture progress
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -305,7 +313,7 @@ fn wake(x: f32, t: f32) -> f32 {
   let vent = smoothstep(-2.0,-0.3,u.rd.w)*(1.0-smoothstep(6.0,9.5,u.rd.w));
   let settle = 1.0-smoothstep(7.0,11.0,u.rd.w);
   let heave = mix(max(front,trail)+tremor,mound*1.43,vent);
-  return 0.037*u.wm.y*heave*settle;
+  return 0.037*u.wm.y*heave*settle*mix(1.0,u.ex.z,vent);
 }
 
 fn skyAt(y: f32, hz: f32) -> vec3f {
@@ -490,7 +498,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     // the rider: a small figure crouched on a dune bike, kicking up a rooster tail of sand
     let gx = u.rd.x;
     let gy = dune(gx + o2, b2, 0.11, 0.6, 7.0) - wake(gx, t);
-    if (u.rd.y > 0.001 && abs(X-gx)<0.48) {
+    let contact=u.rd.y*(1.0-smoothstep(0.0,0.38,u.jaw.w));
+    if (contact > 0.001 && abs(X-gx)<0.48) {
       let rs = 0.016;
       // lean with the ground: follow the dune's slope under the bike
       let ge = 0.004;
@@ -499,15 +508,15 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let w0 = vec2f((X-gx)*u.wm.z,y-gy);
       let q = vec2f(dot(w0,fw), fw.x*w0.y-fw.y*w0.x)/rs;
       let track = smoothstep(0.0,0.025,-w0.x)*(1.0-smoothstep(0.09,0.42,-w0.x));
-      c *= 1.0-0.46*track*exp(-abs(y-line-0.005)*390.0);
-      c *= 1.0-0.4*exp(-abs(q.x)*0.7-abs(q.y)*3.0)*u.rd.y;
+      c *= 1.0-0.46*contact*track*exp(-abs(y-line-0.005)*390.0);
+      c *= 1.0-0.4*exp(-abs(q.x)*0.7-abs(q.y)*3.0)*contact;
       // headlight after dark
       let hl = q - vec2f(1.0, -0.75);
-      c += vec3f(1.0, 0.92, 0.75) * exp(-dot(hl, hl) * 6.0) * (1.0 - day) * u.rd.y;
+      c += vec3f(1.0, 0.92, 0.75) * exp(-dot(hl, hl) * 6.0) * (1.0 - day) * contact;
       // rooster tail
       let tq = vec2f(q.x + 1.2, q.y + 0.6 + q.x * 0.35);
       let tail = exp(-max(-tq.x, 0.0) * 0.35) * step(tq.x, 0.0) * exp(-tq.y * tq.y / (0.3 + 0.12 * abs(tq.x)));
-      c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * u.rd.y);
+      c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * contact);
     }
     // Turbulence runs along the track even after the leading edge has submerged.
     let age=u.rd.w;
@@ -614,6 +623,9 @@ struct Vertex {
 fn ridgeAt(x:f32)->f32 {
   return dune(x+u.a.z*0.003+u.c.w*0.03,u.a.w+0.15-u.c.z*0.06,0.11,0.6,7.0)-wake(x,u.a.z);
 }
+fn breachOrigin()->f32 {
+  return dune(u.ex.w+u.a.z*0.003+u.c.w*0.03,u.a.w+0.15-u.c.z*0.06,0.11,0.6,7.0);
+}
 @vertex fn model(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32)->Vertex {
   let t=u.a.z;
   let aspect=u.a.x/u.a.y;
@@ -678,6 +690,20 @@ fn ridgeAt(x:f32)->f32 {
     else if(j<48u){size=vec3f(0.017,0.004,0.012);offset.y=h;lamp=0.67;depth=0.64;}
     else {size=vec3f(0.045,0.014+0.012*hash(vec2f(f,3)),0.022);offset.y=-h;}
   }
+  if(i<14u && u.jaw.w>0.0){
+    // Pivot around the bike's centre. The lower rim and throat take over
+    // occlusion as the bike crosses the lip in the shared depth buffer.
+    let pull=u.jaw.w;
+    let sink=smoothstep(1.48,2.1,u.rd.w);
+    let arc=4.0*pull*(1.0-pull);
+    unit*=1.0-0.16*pull-0.45*sink;
+    bank=mix(bank,0.52,pull)-0.45*arc;
+    let pivot=unit*vec2f(-dir*sin(bank),cos(bank));
+    anchor=mix(anchor,vec2f(u.jaw.x,breachOrigin()-u.jaw.y)+pivot,pull);
+    anchor.y-=0.022*arc;
+    depth=mix(depth,0.51-0.29*u.jaw.z+mix(-0.045,0.065,sink),pull);
+    lamp*=1.0-sink;
+  }
   let part=point*size;
   let local=offset+vec2f(cos(rot)*part.x-sin(rot)*part.y,sin(rot)*part.x+cos(rot)*part.y);
   let xy=anchor+unit*vec2f(dir*(local.x*cos(bank)-local.y*sin(bank))+part.z*0.2,local.y*cos(bank)+local.x*sin(bank)-part.z*0.17);
@@ -686,6 +712,10 @@ fn ridgeAt(x:f32)->f32 {
   let diffuse=max(0.0,dot(norm,light));
   var color=paint*(0.19+0.29*day+0.51*diffuse)+u.hor.rgb*0.09;
   color=mix(color,vec3f(1,0.83,0.54),lamp);
+  if(i<14u){
+    color*=1.0-0.85*smoothstep(1.52,2.02,u.rd.w);
+    depth+=part.z*0.08*u.jaw.w;
+  }
   var out:Vertex;
   out.pos=vec4f(2.0*xy.x/aspect-1.0,1.0-2.0*xy.y,depth-part.z*0.09,1.0);
   out.tint=vec4f(color,opacity*(1.0-0.17*u.env.x));
@@ -737,7 +767,7 @@ struct SurfaceVertex {
   @location(1) world: vec2f,
 }
 @vertex fn burrower(@location(0) p:vec3f,@location(1) color:vec3f)->SurfaceVertex {
-  let origin=dune(u.ex.w+u.a.z*0.003+u.c.w*0.03,u.a.w+0.15-u.c.z*0.06,0.11,0.6,7.0);
+  let origin=breachOrigin();
   let y=origin-p.y;
   var o:SurfaceVertex;
   o.pos=vec4f(2.0*p.x*u.a.y/u.a.x-1.0,1.0-2.0*y,0.51-p.z*0.29,1.0);
@@ -792,7 +822,7 @@ struct SurfaceVertex {
       primitive: { topology: "triangle-list" }
     });
   } catch (e) { console.warn("Fintlock desert pipeline:", e); return; }
-  var ubuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  var ubuf = device.createBuffer({ size: U.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   var bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
   const makePipeline = (vertex,fragment,buffers=[])=>device.createRenderPipelineAsync({
     layout:'auto', vertex:{module,entryPoint:vertex,buffers},
