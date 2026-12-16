@@ -229,6 +229,127 @@ async function lookRun(tok, i, n) {
     return { name, img, trees, kmh, fps: p.fps, gl: p.gl, tier: p.tier, notes: [...errs.map((e) => 'game: ' + e), ...log] };
   } finally { clearInterval(hk); }
 }
+/*SRX-BEGIN*/
+// (16 Dec, docs/perf/TIMECTL2-16DEC.md) the start bench's v3 reading of a load's record (js/startrec.js, v 3), as pure
+// functions: no page objects in this block. tools/startrectest.mjs cuts it out between the two markers and runs it in node.
+// A load record r: { v (its tokens, '' = the game as it is), round (number | 'warm-up'), res (the recorder's result or null),
+// hidden, notes, arm / pair / order / pos (mode=pair), cold (cold=1) }.
+const SRX = (() => {
+  const fin = Number.isFinite, name = (v) => v || 'default';
+  const fx = (x, d = 2) => (x === Infinity ? 'NR' : x === -Infinity ? '-NR' : x == null || !fin(+x) ? '?' : (+x).toFixed(d));
+  const sg = (x, d = 2) => (x === Infinity ? '+NR (B not reached)' : x === -Infinity ? '-NR (A not reached)' : x == null || !fin(+x) ? '?' : (x > 0 ? '+' : '') + (+x).toFixed(d));
+  // the median with NR kept in: NR (Infinity) sorts after every time; with an even count whose upper middle is NR the median is NR
+  const medNR = (a) => { const b = a.filter((x) => !Number.isNaN(x)).sort((x, y) => (x === y ? 0 : x < y ? -1 : 1)), n = b.length; if (!n) return NaN; if (n % 2) return b[n >> 1]; const lo = b[n / 2 - 1], hi = b[n / 2]; return fin(lo) && fin(hi) ? (lo + hi) / 2 : lo === hi ? lo : fin(lo) ? hi : fin(hi) ? lo : NaN; };
+  // what a switch reports back in the game's record; '' = it ran, '~...' = cannot be told from this record, else why not.
+  // A token without an entry can only be shown as read by the game
+  const twWhy = (s) => { const t = s.active.treeworker; return !t || !t.on ? 'the game did not start the tree worker' : t.failed ? 'the worker failed: ' + t.failed : ''; };
+  const READ = {
+    // (16 Dec, plan 2) a tree-worker load counts only if the variants AND the placement came from the worker (v 3 records say; an older record: anything used)
+    treeworker: (s) => { const w = twWhy(s); if (w) return w; const t = s.active.treeworker; if (t.both === undefined) return t.used ? '' : s.active.forest === false ? '~the forest was not built before the record ended' : 'the forest used nothing from the worker';
+      return t.both ? '' : (s.active.forest === false && !t.variants ? '~' : '') + 'not a full worker load (' + (t.reason || 'used: ' + (t.used || 'nothing')) + ')'; },
+    twbake: (s) => twWhy(s) || (s.active.treeworker.earlyBakeMs == null ? 'the atlas was not baked behind the loading screen' : ''),
+    // (16 Dec, plan 3) twin nodes: supported revision, shares above 0, no fallback, clean owner checks ('-twinnodesdbg')
+    twinnodes: (s) => { const n = s.active.twinnodes; if (n === undefined) return '~reports nothing back (a record from before 16 Dec)'; if (!n) return 'switch not verified: no counters (window.__twinnodes missing)';
+      const bad = []; if (n.supported !== true || n.off) bad.push((n.supported == null && !n.off ? 'supported not reported' : 'off' + (n.off ? ': ' + n.off : ''))); if (n.rev !== '186') bad.push('three r' + (n.rev == null ? '?' : n.rev) + ', not r186'); if (!(n.shares > 0)) bad.push('shares ' + (n.shares == null ? 'not reported' : n.shares)); if (n.fallbacks !== 0) bad.push(n.fallbacks == null ? 'fallbacks not reported' : n.fallbacks + ' fallbacks' + (n.why ? ' (' + n.why + ')' : '')); // (lead, 16 Dec: verified = supported, r186, shares above 0, no fallback; declined above 0 is normal)
+      if (n.dbg && (n.dbg.curBad || n.dbg.prevBad || n.dbg.countBad)) bad.push(`owner checks failed (curBad ${n.dbg.curBad}, prevBad ${n.dbg.prevBad}, countBad ${n.dbg.countBad})`);
+      return bad.length ? 'switch not verified: ' + bad.join(', ') : ''; },
+    // '-twinnodes-twinnodesdbg' (its own load, never a timing load): instance checks ran, twins were drawn with instances, no mismatch
+    twinnodesdbg: (s) => { const n = s.active.twinnodes, d = n && n.dbg; if (!d) return 'switch not verified: no debug counts'; const bad = []; if (!(d.checked > 0)) bad.push('checked ' + d.checked); if (!(d.twinDrawsWithInstances > 0)) bad.push('twin draws with instances ' + d.twinDrawsWithInstances); if (d.curBad || d.prevBad || d.countBad) bad.push(`curBad ${d.curBad}, prevBad ${d.prevBad}, countBad ${d.countBad}`);
+      return bad.length ? 'switch not verified: ' + bad.join(', ') : ''; },
+    ss4budget: (s) => (s.ss4 ? '' : 'no budget counts'), startslice4: (s) => (s.ss4 ? '' : 'no budget counts'), cardhull: (s) => (s.cardhull ? '' : 'no cardhull stats'), cardhull1: (s) => (s.cardhull ? '' : 'no cardhull stats') };
+  const act = (v, s) => { if (!s || !s.active) return { st: '?', t: 'not reported (a game build from before 15 Dec)' }; if (!v) return { st: 'baseline', t: 'the game as it is (no switch)' };
+    const bad = [], un = []; for (const tk of v.split('-')) { if (s.active.tokens && !s.active.tokens.includes(tk)) { bad.push(tk + ': not in the address the game read'); continue; } const f = READ[tk]; if (!f) { un.push(tk + ' reports nothing back'); continue; } const why = f(s); if (why && why[0] === '~') un.push(tk + ': ' + why.slice(1)); else if (why) bad.push(tk + ': ' + why); }
+    return bad.length ? { st: 'INVALID', t: 'INVALID, switch not active (' + bad.join('; ') + ')' } : un.length ? { st: 'unverified', t: `read by the game, not proven active (${un.join('; ')})` } : { st: 'ACTIVE', t: 'ACTIVE (read back from the game)' }; };
+  // one load: ok (responsive reached), NR (a valid record that never got there) or fail (why). resp: s from navigation,
+  // Infinity for NR, NaN for a failed load. A failed load and an NR load both stay in every count
+  const loadState = (r) => { const s = r.res; if (!s) return { st: 'fail', why: ['no-result'], sw: '?', swText: 'no result', resp: NaN };
+    const a = act(r.v, s), why = []; if (r.hidden || s.hidden || s.hiddenAtStart) why.push('hidden-tab'); for (const c of s.fail || []) if (!why.includes(c)) why.push(c);
+    if (a.st === 'INVALID') why.push('switch-not-active'); if (!s.tc) why.push('no-time-to-control (old record)'); if (r.cold && !(r.cold.on && r.cold.ok)) why.push('not-http-cold');
+    const st = why.length ? 'fail' : s.tc.toResponsive ? 'ok' : 'NR';
+    return { st, why, sw: a.st, swText: a.t, resp: st === 'ok' ? s.tc.toResponsive.nav : st === 'NR' ? Infinity : NaN, seen: s.tc && s.tc.toResponsive ? s.tc.toResponsive.nav : null }; };
+  const tag = (L) => (L.st === 'ok' ? fx(L.resp) : L.st === 'NR' ? 'NR' : 'F(' + L.why.join('+') + ')' + (L.seen != null ? ' [' + fx(L.seen) + ' seen]' : ''));
+  // the v3 lines of one load (after its v1 / v2 lines)
+  function loadLines(r, s) {
+    const L = [], c = s.tc || {}, P = c.primary, st = c.stable, sp = c.splashSrc, ch = s.chain, LS = loadState(r);
+    if (P) L.push(`  v3 PRIMARY navigation to responsive: ${P.s != null ? fx(P.s) + ' s' : 'NR (' + (c.why || '?') + ')'}${P.s != null ? ' · the next 10 s: ' + (!st || !st.cov ? 'not recorded' : st.held === true ? `held (${st.fps} fps, ${st.comp} % of slots, longest gap ${st.gap} ms)` : st.held === false ? `BROKE (${st.why}${st.breakAt ? `; first gap over 100 ms: ${st.breakAt.ms} ms at ${fx(st.breakAt.nav)} s` : ''}; ${st.n100} gaps over 100 ms)` : `clean so far, not decided (${st.why}: ${st.fps} fps, longest gap ${st.gap} ms)`) : ''} · load: ${LS.st === 'fail' ? 'FAILED (' + LS.why.join(', ') + ')' : LS.st}${(s.flags || []).length ? ' · flags: ' + s.flags.join(', ') : ''}`);
+    if (sp) L.push(`  v3 splash at its source (s from navigation): fade asked ${fx(sp.asked)}, faded ${fx(sp.faded)}, element removed ${fx(sp.removed)} (${sp.how}) · the frame loop noticed ${sp.noticeMs == null ? '?' : sp.noticeMs} ms after it was asked (the v2 clock's zero) · the splash element stayed ${sp.coverMs == null ? '?' : sp.coverMs} ms into the record`);
+    if (ch) { const m = ch.ms || {}, ms = (x) => (x == null ? '?' : x + ' ms');
+      L.push(`  v3 first control by serial [${ch.cls === 'auto' ? 'AUTO: ' + ch.src : ch.cls === 'key' ? 'KEY: ' + (ch.arrival.code || '?') : ch.cls === 'other' ? 'PLAYER, no key event' : 'none'}]: arrival ${ch.arrival.at == null ? 'unknown' : fx(ch.arrival.at, 3) + ' s'} (${ch.arrival.kind}) · handed to the car ${ch.applied ? fx(ch.applied.at, 3) + ' s (+' + ms(m.arrivalToApplied) + ', render serial ' + (ch.applied.ser == null ? '?' : ch.applied.ser) + ')' : 'never'} · changed pose ${ch.pose ? `in render serial ${ch.pose.ser} (car ${ch.pose.mm} mm on; render began +${ms(m.appliedToPose)}, handed to the GPU +${ms(m.appliedToSub)} after the control)` : 'never submitted'} · GPU completion of serial ${ch.sub ? ch.sub.ser : '?'}: ${ch.gpu.kind === 'missing' ? 'MISSING (' + ch.gpu.note + ')' : `+${ms(m.subToGpu)} after the hand-over [${ch.gpu.kind}; ${ch.gpu.note}]`} · completion callbacks while waiting: asked ${ch.cb.asked}, got ${ch.cb.got}, late ${ch.cb.late}, out of order ${ch.cb.outOfOrder} · no time here is when the frame was shown`); }
+    if (s.gpuKinds) L.push(`  v3 GPU samples by kind (frames): real GPU timestamps ${s.gpuKinds.ts}, queue-completion estimates ${s.gpuKinds.queue}, missing ${s.gpuKinds.none}`);
+    if (s.win3) L.push('  v3 windows (fps · % slots · longest gap · gaps >100 ms · ms beyond 50 · p95 / p99 gap ms · GPU ms: timestamps / queue estimate): ' + s.win3.map((w) => `${w.a}-${w.b} s ` + (w.cov ? `${w.fps} · ${w.comp == null ? '?' : w.comp} % · ${w.gap} · ${w.n100} · ${w.over50} · ${w.p95} / ${w.p99} · ${w.gpuTs ? w.gpuTs.med + ' (' + w.gpuTs.n + ')' : 'none'} / ${w.gpuQueue ? w.gpuQueue.med + ' (' + w.gpuQueue.n + ')' : 'none'}${w.full ? '' : ` (only ${w.cov} s recorded)`}` : 'not recorded')).join(' | '));
+    { const sc = (s.scale || []).map((x) => +(/(\d+)%/.exec(x) || [0, NaN])[1]).filter(fin), b = (s.buckets || []).filter((x) => x.scHi > 0), lo = b.length ? Math.min(...b.map((x) => x.scLo)) : NaN, hi = b.length ? Math.max(...b.map((x) => x.scHi)) : NaN, t = s.tail, b3 = s.below3;
+      L.push(`  v3 record: ${(s.I && s.I.tier) || '?'} ${(s.I && s.I.api) || '?'} · render scale ${sc.length ? sc[0] + ' % at the splash, ' + (fin(lo) ? lo + '-' + hi : '?') + ' % in the record, ' + sc[sc.length - 1] + ' % at the end' : '?'} · ${t ? (t.why === 'end' ? `full ${t.of} s` : `CUT SHORT (${t.why === 'timer' ? 'frames stopped coming' : 'the bench\'s cap'}): ${t.got} of ${t.of} s, last frame ${t.tailGapMs} ms before the cut`) : '?'} · below the pacer's start rate: ${!b3 ? '?' : b3.known ? `${b3.first10} s in the first 10 s, ${b3.all} s in all${b3.unknownS > 0 ? `, pacer state unknown for ${b3.unknownS} s` : ''}${b3.endBelow ? ', still below at the end' : ''}` : 'UNKNOWN (' + b3.why + ')'}`); }
+    if (r.round !== 'warm-up' && s.active) { const t = s.active.treeworker, n = s.active.twinnodes, want = (k) => !!r.v && r.v.split('-').includes(k);
+      if (t && (t.on || want('treeworker'))) L.push(`  v3 tree worker: variants ${t.variants ? 'from the worker' : 'NOT from the worker'}, placement ${t.placement ? 'from the worker' : 'NOT from the worker'} · ${t.both ? 'a full worker load' : 'fallback: ' + (t.reason || '?')}`);
+      if (n || want('twinnodes')) L.push('  v3 twin nodes: ' + (n ? `three r${n.rev == null ? '?' : n.rev}, supported ${n.supported == null ? '?' : n.supported}, shares ${n.shares == null ? '?' : n.shares}, owners ${n.owners == null ? '?' : n.owners}, fallbacks ${n.fallbacks == null ? '?' : n.fallbacks}, declined ${n.declined == null ? '?' : n.declined}${n.off ? ', off: ' + n.off : ''}${n.dbg ? ` · checks ${n.dbg.checked == null ? '?' : n.dbg.checked}, twin draws with instances ${n.dbg.twinDrawsWithInstances == null ? '?' : n.dbg.twinDrawsWithInstances}, curBad ${n.dbg.curBad}, prevBad ${n.dbg.prevBad}, countBad ${n.dbg.countBad}` : ''}` : 'no counters in this build') + (want('twinnodes') ? ' · ' + (READ.twinnodes(s) || 'verified').replace(/^~/, 'not verified: ') : '')); }
+    if (r.cold) L.push(...coldLines(r, s));
+    return L; }
+  // cold=1: what the load fetched. r.cold: { on, ok, why, sw: [[url, status, bytes, type, dest, wallMs]] (the service worker's relay log), notCold: [...] }
+  function coldLines(r, s) { const c = r.cold, n3 = s.net3, L = [], mb = (b) => (b / 1048576).toFixed(2);
+    if (!c.on) { L.push(`  HTTP-cold: NOT COLD (${c.why || 'the service worker did not start'}): every resource may have come from the HTTP cache`); return L; }
+    const nav = s.tc ? s.tc.navWall : 0, cut = s.tc && s.tc.responsive != null ? s.tc.responsive * 1000 : null, sw = c.sw || [], ok = sw.filter((x) => x[1] >= 200 && x[1] < 400 || x[3] === 'opaque');
+    // a relay's bytes: transferSize from the service worker's own Resource Timing (x[6]; -1 = no entry), else its Content-Length
+    let b0 = 0, b1 = 0, n0 = 0, n1 = 0; for (const x of ok) { const late = cut != null && nav && x[5] - nav > cut, b = x[6] > 0 ? x[6] : x[2]; if (late) { b1 += b; n1++; } else { b0 += b; n0++; } }
+    const ms = sw.filter((x) => x[6] > 0), hit = sw.filter((x) => x[6] === 0 && x[7] > 0), un = sw.filter((x) => !(x[6] > 0) && !(x[6] === 0 && x[7] > 0));
+    L.push(`  HTTP-cold (shader cache may be warm): ${sw.length} requests re-fetched past the HTTP cache by the bench's service worker (${sw.length - ok.length} failed) · ${mb(b0)} MB in ${n0} requests before responsive${cut == null ? ' (not reached: all counted as before)' : ''}, ${mb(b1)} MB in ${n1} deferred (after it, inside the record)`);
+    L.push(`  HTTP-cold check (the service worker's Resource Timing; the page's own shows 0 for a relayed reply): cache misses (transferSize > 0) ${ms.length} of ${sw.length}, ${mb(ms.reduce((a, x) => a + x[6], 0))} MB transferred · answered from a cache ${hit.length}${hit.length ? ' (NOT COLD: ' + hit.slice(0, 8).map((x) => x[0]).join(', ') + ')' : ''} · no transfer size reported ${un.length}${un.length ? ' (counted by Content-Length: ' + un.slice(0, 6).map((x) => x[0]).join(', ') + ')' : ''}${n3 ? ` · the page listed ${n3.list.length} requests of its own` : ''}`);
+    L.push(`  HTTP-cold, not made cold or not checkable from the page: ${(c.notCold || []).join('; ')}`);
+    if (!c.ok) L.push(`  HTTP-cold: NOT VERIFIED (${c.why})`);
+    return L; }
+  // one arm over its measured loads
+  function arm(v, out, k) { const rs = out.filter((r) => r.round !== 'warm-up' && (k ? r.arm === k : r.v === v)), LS = rs.map(loadState), ok = LS.filter((x) => x.st === 'ok'), sw = [...new Set(LS.filter((x) => x.sw !== '?').map((x) => x.sw))];
+    const held = rs.filter((r, i) => LS[i].st === 'ok').map((r) => (r.res.tc.stable ? r.res.tc.stable.held : null)), resp = LS.map((x) => x.resp);
+    return { v, n: rs.length, ok: ok.length, nr: LS.filter((x) => x.st === 'NR').length, fail: LS.filter((x) => x.st === 'fail').length, LS, rs, resp, med: medNR(resp), min: ok.length ? Math.min(...ok.map((x) => x.resp)) : NaN, max: LS.some((x) => x.st === 'NR') ? Infinity : ok.length ? Math.max(...ok.map((x) => x.resp)) : NaN,
+      held: held.filter((x) => x === true).length, broke: held.filter((x) => x === false).length, sw, mixed: sw.length > 1, swLine: sw.length > 1 ? 'MIXED SWITCH STATUS (' + sw.map((k) => `${k} in ${LS.filter((x) => x.sw === k).length}`).join(', ') + ` of ${rs.length} loads): no verdict for this arm` : sw[0] || '?' }; }
+  const armLine = (A) => `${name(A.v)} [${A.swLine}]: loads ${A.n} · ok ${A.ok} · NR ${A.nr} · failed ${A.fail}${A.fail ? ' (' + A.LS.map((x, i) => (x.st === 'fail' ? '#' + (i + 1) + ' ' + x.why.join('+') : '')).filter(Boolean).join('; ') + ')' : ''} · navigation to responsive: median ${fx(A.med)} (${fx(A.min)} to ${fx(A.max)}) · per load ${A.LS.map(tag).join(' / ')} · next 10 s held in ${A.held} of ${A.ok} reached${A.broke ? ', BROKE in ' + A.broke : ''}`;
+  const chainLine = (A) => { const cs = A.rs.filter((r) => r.res && r.res.chain).map((r) => r.res.chain), grp = (k) => cs.filter((c) => c.cls === k), part = (k, label) => { const g = grp(k); if (!g.length) return ''; const a = g.map((c) => c.ms.appliedToSub).filter((x) => x != null), q = g.map((c) => c.ms.subToGpu).filter((x) => x != null);
+      return `${label} (${g.length} loads): control to changed pose handed to the GPU, median ${a.length ? Math.round(medNR(a)) : '?'} ms (${a.join('/') || 'none'}; no response in ${g.length - a.length}); that submission's GPU completion ${q.length ? '+' + Math.round(medNR(q)) + ' ms median, queue-completion estimate, in ' + q.length : 'missing in all'} of ${g.length}`; };
+    return `${name(A.v)}: ` + ([part('auto', 'AutoCruise-sourced'), part('key', 'real key'), part('other', 'player without a key event')].filter(Boolean).join(' · ') || 'no control in any load') + (grp('none').length ? ` · no control in ${grp('none').length}` : ''); };
+  function armReport(vars, out) { const L = ['v3 (docs/perf/TIMECTL2-16DEC.md). PRIMARY = navigation to responsive, s. Every measured load stays in its arm\'s count: NR = a valid record that never became responsive, F(reason) = a failed load (hidden tab, record cut short, frames stopped, no control, no response, switch not active). The median counts NR as later than any time and has no value for F; nothing is dropped unnamed.'];
+    const A = vars.map((v) => arm(v, out)); for (const a of A) L.push('v3 summary ' + armLine(a)); for (const a of A) L.push('v3 first control ' + chainLine(a));
+    const w = A.filter((a) => a.mixed); if (w.length) L.push('v3 MIXED SWITCH STATUS in: ' + w.map((a) => name(a.v)).join(', ') + ' (an arm whose switch ran in some loads only is not one arm: no verdict)');
+    return L; }
+  // mode=pair: A and B loaded in pairs, order rotated. delta = B - A per pair; a pair is valid when neither load failed
+  function pairReport(a, b, out, secs) { const L = [], A = arm(a, out, 'A'), B = arm(b, out, 'B'), ids = [...new Set(out.filter((r) => r.pair).map((r) => r.pair))].sort((x, y) => x - y);
+    const PR = ids.map((id) => { const ra = out.find((r) => r.pair === id && r.arm === 'A'), rb = out.find((r) => r.pair === id && r.arm === 'B'), la = ra ? loadState(ra) : null, lb = rb ? loadState(rb) : null;
+      return { id, ra, rb, la, lb, order: (ra || rb).order, valid: !!la && !!lb && la.st !== 'fail' && lb.st !== 'fail', why: [!la ? 'A not run' : la.st === 'fail' ? 'A failed: ' + la.why.join('+') : '', !lb ? 'B not run' : lb.st === 'fail' ? 'B failed: ' + lb.why.join('+') : ''].filter(Boolean).join('; ') }; });
+    const V = PR.filter((p) => p.valid);
+    L.push(`pairs: A = ${name(a)}, B = ${name(b)} · delta = B - A (negative = B earlier / fewer) · order by pair: ${PR.map((p) => p.order).join(' ')} · each load is its own page load from navigation`);
+    L.push(`pair counts: run ${PR.length} · valid ${V.length} · not valid ${PR.length - V.length}${PR.length - V.length ? ' (' + PR.filter((p) => !p.valid).map((p) => 'pair ' + p.id + ': ' + p.why).join('; ') + ')' : ''}`);
+    L.push('arm A ' + armLine(A)); L.push('arm B ' + armLine(B));
+    L.push('first control A ' + chainLine(A)); L.push('first control B ' + chainLine(B));
+    const dl = (x, y) => (fin(x) && fin(y) ? y - x : x === Infinity && y === Infinity ? NaN : y === Infinity ? Infinity : x === Infinity ? -Infinity : NaN);
+    const prim = PR.map((p) => (p.valid ? dl(p.la.resp, p.lb.resp) : NaN));
+    L.push('PRIMARY navigation to responsive, per pair (A / B / delta): ' + PR.map((p, i) => `#${p.id} ${p.order}: ${p.la ? tag(p.la) : '-'} / ${p.lb ? tag(p.lb) : '-'} / ${p.valid ? (p.la.st === 'NR' && p.lb.st === 'NR' ? 'both NR' : sg(prim[i])) : 'not valid'}`).join(' · '));
+    const row = (label, get, d, floor) => { const ds = [], as = [], bs = []; for (const p of V) { const x = get(p.ra.res), y = get(p.rb.res); if (x == null || y == null || !fin(x) || !fin(y)) continue; ds.push(y - x); as.push(x); bs.push(y); }
+      if (!ds.length) return `${label}: not recorded in any valid pair`;
+      const m = medNR(ds), lo = Math.min(...ds), hi = Math.max(...ds); return `${label}: delta per pair ${ds.map((x) => sg(x, d)).join(' / ')} · median ${sg(m, d)} · spread ${sg(lo, d)} to ${sg(hi, d)} · B lower in ${ds.filter((x) => x < 0).length}, higher in ${ds.filter((x) => x > 0).length} of ${ds.length} · A median ${fx(medNR(as), d)}, B median ${fx(medNR(bs), d)}${V.length - ds.length ? ` · missing in ${V.length - ds.length} valid pairs` : ''}${floor ? '' : ''}`; };
+    { const ds = prim.filter((x) => !Number.isNaN(x)), bothNR = V.length - ds.length, m = medNR(ds), f = ds.filter(fin);
+      L.push(`PRIMARY delta: median ${sg(m)} s · spread ${ds.length ? sg(Math.min(...ds)) + ' to ' + sg(Math.max(...ds)) : '?'} · B earlier in ${ds.filter((x) => x < 0).length}, later in ${ds.filter((x) => x > 0).length} of ${ds.length} pairs with a delta${bothNR ? ` · both NR in ${bothNR}` : ''} · valid pairs ${V.length} of ${PR.length}`);
+      const n = ds.length, neg = ds.filter((x) => x < 0).length, pos = ds.filter((x) => x > 0).length, noise = f.length > 1 ? Math.max(...f) - Math.min(...f) : NaN;
+      const head = A.mixed || B.mixed ? 'no verdict: MIXED SWITCH STATUS in ' + [A.mixed ? 'A' : '', B.mixed ? 'B' : ''].filter(Boolean).join(' and ')
+        : n < 3 ? `no verdict: ${n} pair${n === 1 ? '' : 's'} with a delta (screening needs 3, a default decision 5 per browser)`
+        : neg === n && Math.abs(m) >= 0.5 ? `B EARLIER in every pair (${n})${n < 5 ? ', screening only: 5 valid pairs needed for a default decision' : ''}`
+        : pos === n && Math.abs(m) >= 0.5 ? `B LATER in every pair (${n})${n < 5 ? ', screening only' : ''}`
+        : `no clear difference (B earlier in ${neg}, later in ${pos} of ${n}; a win needs every pair the same way and a median of 0.5 s or more)`;
+      L.push(`pair verdict (navigation to responsive): ${head} · spread of the deltas ${fin(noise) ? noise.toFixed(2) + ' s' : '?'}`); }
+    L.push(row('splash fade asked, s from navigation', (s) => (s.tc && s.tc.splashSrc && s.tc.splashSrc.asked != null ? s.tc.splashSrc.asked : s.tc ? s.tc.splash : null), 2));
+    L.push(row('control to changed pose handed to the GPU, ms', (s) => (s.chain ? s.chain.ms.appliedToSub : null), 0));
+    L.push(row('worst frame gap in the record, ms', (s) => (s.gapMax ? s.gapMax.ms : null), 0));
+    { const gA = V.map((p) => (p.ra.res.gapMax ? p.ra.res.gapMax.ms : NaN)).filter(fin), gB = V.map((p) => (p.rb.res.gapMax ? p.rb.res.gapMax.ms : NaN)).filter(fin); L.push(`worst gap over all valid loads: A ${gA.length ? Math.max(...gA) : '?'} ms, B ${gB.length ? Math.max(...gB) : '?'} ms`); }
+    const W = [[0, 5], [5, 10], [10, 15], [15, 20], [20, 40], [20, 60]], wget = (k, key) => (s) => { const w = (s.win3 || s.win || [])[k]; return w && w.cov && (w.full === undefined || w.full || key === 'gap') ? w[key] : null; };
+    W.forEach(([x, y], k) => { L.push(row(`${x}-${y} s${k === 5 ? ' (follow-through)' : ''} fps`, wget(k, 'fps'), 1)); L.push(row(`${x}-${y} s ms beyond 50`, wget(k, 'over50'), 0)); L.push(row(`${x}-${y} s longest gap ms`, wget(k, 'gap'), 0)); });
+    if (secs < 60) L.push(`the 20-60 s follow-through needs a 60 s record (this run: ${secs} s)`);
+    L.push('per load, tier / API / render scale at the splash and at the end: ' + out.filter((r) => r.pair).map((r) => { const s = r.res; if (!s) return `#${r.pair}${r.arm} no result`; const sc = (s.scale || []).map((x) => +(/(\d+)%/.exec(x) || [0, NaN])[1]).filter(fin); return `#${r.pair}${r.arm} ${(s.I && s.I.tier) || '?'} ${(s.I && s.I.api) || '?'} ${sc.length ? sc[0] + '>' + sc[sc.length - 1] + '%' : '?'}`; }).join(' · '));
+    const F = out.filter((r) => r.pair).map((r) => [r, loadState(r)]).filter(([, l]) => l.st !== 'ok'); L.push('failures and NR (all counted above): ' + (F.length ? F.map(([r, l]) => `#${r.pair}${r.arm} ${l.st === 'NR' ? 'NR' : l.why.join('+')}`).join(' · ') : 'none'));
+    return L; }
+  // the order of the arms in round r (0-based): as given, or rotated by one per round (&rot=1)
+  const rotate = (vars, r, on) => (on ? vars.map((_, i) => vars[(i + r) % vars.length]) : vars.slice());
+  // mode=pair: pair p (0-based) runs A B, B A, B A, A B, ... (ABBA then BAAB) so neither arm is always first or always after the other
+  const pairOrder = (p) => (['AB', 'BA', 'BA', 'AB'][p % 4]);
+  return { READ, act, loadState, loadLines, coldLines, arm, armReport, pairReport, medNR, rotate, pairOrder, tag };
+})();
+/*SRX-END*/
 // bench.html?mode=hitch[&legs=ridgeway,ashby,city,coast][&secs=48][&wait=15] : the micro-stutter finder (js/hitch.js).
 // One load at tod14 with nodyn; once the world is built AutoCruise drives each leg (a jump to the spawn, 6 s settle, then
 // secs of driving) and the game writes one text: frame pacing per leg, hitches by tag, the worst 25 with their causes.
@@ -263,6 +384,13 @@ if (MODE === 'hitch') (async () => {
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
   window.__hitchDone = txt;
 })(); else
+// (16 Dec, docs/perf/TIMECTL2-16DEC.md) added, old links unchanged: rounds up to 8; &rot=1 = the arms' order rotated by one each round
+// (default: the same order every round, as before); &cold=1 = every load HTTP-cold (tools/benchsw.js; below); the report is v3
+// (every v1 / v2 line as before, 'v3' lines added per load and at the end).
+// bench.html?mode=pair&a=<tokens|default>&b=<tokens|default>[&pairs=5][&secs=60][&q=low][&tod=][&cold=1][&dry=1] : two arms in
+// alternating pairs (A B, B A, B A, A B, ...; up to 12 pairs), one warm-up load per arm first. Reports each pair's delta
+// (B - A), the median, the spread, the worst gap, failures and NR (all counted), every v2 window and the 20-60 s
+// follow-through (60 s records), and the tier and render scale of every load. a = b is allowed (an A/A run: the noise).
 // bench.html?mode=start[&t=a,b-c][&rounds=2][&secs=25][&tod=14|live][&dry=1] : the first seconds of a normal load (owner, 9 Dec:
 // "laggier, very frame-y for the first 10 sec"). Each variant is loaded at the default start spot as a player gets it (no
 // 'nodyn': the governor and the pacer run as in play; AutoCruise drives once the play layer is up; his own saved car),
@@ -273,26 +401,50 @@ if (MODE === 'hitch') (async () => {
 // opt-in 'pacestart2' (9 Dec, a gentler pacer start); '&t=' gives
 // the list instead (the game as it is always comes first; 'a-b' = two tokens in one load). dry=1: 5 s, one round, the
 // first two variants (proves the chain, not a measurement).
-if (MODE === 'start') (async () => {
+if (MODE === 'start' || MODE === 'pair') (async () => {
+  const PAIR = MODE === 'pair', ROT = Q.get('rot') === '1', COLD = Q.get('cold') === '1';
   const DRY = Q.get('dry') === '1', clean = (t) => t.replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, '');
   const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
   // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
   // gentler pacer start): the verdict says what a smoother result means for each
   const OPTIN = ['pacestart2', 'splashhold', 'splashhold2', 'cardhull1', 'treeslice', 'grassslice', 'startslice2', 'treeearly', 'warmearly', 'warmshow', 'startslice3', 'ss3pace', 'ss3warm', 'ss3show', 'ss3hull', 'startslice4', 'ss4budget', 'ss4extras', 'startslice5', 'ss5budget', 'slotbuild', 'propsteps', 'pacegrace', 'treeworker', 'twbake', 'twinnodes', 'cactuscap']; // every opt-in a start link or suite gives (suite=start, start2, start3, ideas); add new ones here
   const isRevert = (v) => !v.split('-').some((t) => OPTIN.includes(t)); // anything else is read as a revert of a default ('memfreeold', 'pwshold', 'nopipewarm')
-  let vars = ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY) vars = vars.slice(0, 2);
-  const rounds = DRY ? 1 : Math.max(1, Math.min(4, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || 25) || 25));
+  const armTok = (k) => { const t = clean(Q.get(k) || ''); return t === 'default' ? '' : t; }, PA = PAIR ? armTok('a') : '', PB = PAIR ? armTok('b') : '';
+  let vars = PAIR ? [PA, PB] : ['', ...(Q.get('t') != null ? Q.get('t').split(',').map(clean).filter(Boolean) : DEF)]; if (DRY && !PAIR) vars = vars.slice(0, 2);
+  const rounds = DRY ? 1 : PAIR ? Math.max(1, Math.min(12, +(Q.get('pairs') || 5) || 5)) : Math.max(1, Math.min(8, +(Q.get('rounds') || 2) || 2)), secs = DRY ? 5 : Math.max(10, Math.min(60, +(Q.get('secs') || (PAIR ? 60 : 25)) || 25)); // (16 Dec: rounds up to 8, was 4; pairs: mode=pair)
   const todQ = (Q.get('tod') || '14').toLowerCase(), todH = todQ === 'live' ? '' : '-tod' + Math.max(0, Math.min(23, Math.floor(+todQ) || 0));
   // (11 Dec, suite=start7low; docs/perf/STARTSLICE5-11DEC.md) &q=low|med|high: every load (the game as it is too) forced to that quality tier ('-qlow' ...)
   const QT = { low: 'qlow', med: 'qmed', medium: 'qmed', high: 'qhigh' }[(Q.get('q') || '').toLowerCase()] || '', qH = QT ? '-' + QT : '';
-  const name = (v) => v || 'default', LOADS = 1 + rounds * vars.length, PER = 20 + secs + 4; // per load: blank 1.5 s, load to the splash (~5-10 s on the laptop from a warm cache; 20 s allowed), the record, 2 s
-  const runs = [['', 'warm-up']]; for (let r = 0; r < rounds; r++) for (const v of vars) runs.push([v, r + 1]);
+  const name = (v) => v || 'default', PER = 20 + secs + 4; // per load: blank 1.5 s, load to the splash (~5-10 s on the laptop from a warm cache; 20 s allowed), the record, 2 s
+  const runs = []; // [tokens, round | 'warm-up', { arm, pair, order, pos } (mode=pair)]
+  if (PAIR) { runs.push([PA, 'warm-up', {}]); if (PB !== PA) runs.push([PB, 'warm-up', {}]); for (let p = 0; p < rounds; p++) { const o = SRX.pairOrder(p); [...o].forEach((k, j) => runs.push([k === 'A' ? PA : PB, p + 1, { arm: k, pair: p + 1, order: o, pos: j + 1 }])); } }
+  else { runs.push(['', 'warm-up', {}]); for (let r = 0; r < rounds; r++) for (const v of SRX.rotate(vars, r, ROT)) runs.push([v, r + 1, {}]); }
+  const LOADS = runs.length, NWARM = runs.filter((x) => x[1] === 'warm-up').length;
+  // cold=1 (plan 6, "HTTP-cold"): tools/benchsw.js, a service worker registered by this page, re-fetches every request of the
+  // game's frame and of its workers with cache 'no-store' while a load is armed (it does nothing otherwise and is removed
+  // at the end). No unique query is added to any address: the game builds its own (?v= keys inside the bundle, import map,
+  // worker and pack addresses), and a relay past the cache leaves them as they are. Checked per load from the page's
+  // Resource Timing (transferSize > 0) and the worker's own log
+  const COLDS = { reg: null, err: '', n: 0, iv: 0 };
+  const NOTCOLD = ['the GPU shader / pipeline cache (a page cannot clear it)', 'index.html is cold by its own unique address (not relayed)', 'connections and DNS stay open between loads', 'what a worker fetches is relayed too but is not in the page\'s Resource Timing (it is in the service worker\'s log)', 'the relay itself costs time: compare a cold load with a cold load only'];
+  const swMsg = (d) => new Promise((res) => { const sw = COLDS.reg && COLDS.reg.active; if (!sw) return res(null); const ch = new MessageChannel(), to = setTimeout(() => res(null), 3000); ch.port1.onmessage = (e) => { clearTimeout(to); res(e.data); }; try { sw.postMessage(d, [ch.port2]); } catch (e) { clearTimeout(to); res(null); } });
+  async function coldSetup() { try { if (!navigator.serviceWorker) throw new Error('no service workers here (needs https or localhost)'); COLDS.reg = await navigator.serviceWorker.register('./benchsw.js'); for (let k = 0; k < 80 && !COLDS.reg.active; k++) await sleep(100); if (!COLDS.reg.active) throw new Error('the service worker did not become active'); } catch (e) { COLDS.err = String((e && e.message) || e); COLDS.reg = null; } }
+  async function coldArm() { if (!COLDS.reg) return { on: false, why: COLDS.err || 'no service worker', notCold: ['everything'] }; const id = 'c' + Date.now() + '-' + (++COLDS.n), a = await swMsg({ cold: 'arm', id, ms: 20000 }); if (!a) return { on: false, why: 'the service worker did not answer', notCold: ['everything'] };
+    clearInterval(COLDS.iv); COLDS.iv = setInterval(() => swMsg({ cold: 'arm', id, ms: 20000 }), 5000); return { on: true, id, boot: a.boot }; } // (re-armed every 5 s: an armed state lasts 20 s, so a closed tab leaves nothing on)
+  async function coldEnd(c, res) { clearInterval(COLDS.iv); if (!c || !c.on) return c; const rep = await swMsg({ cold: 'report', id: c.id }); await swMsg({ cold: 'off' });
+    const why = []; if (!rep) why.push('no report from the service worker'); else { if (rep.boot !== c.boot) why.push('the service worker restarted during the load (its log is incomplete)'); if (!rep.log || !rep.log.length) why.push('the service worker relayed nothing'); }
+    const lg = rep && rep.log ? rep.log : [], hit = lg.filter((x) => x[6] === 0 && x[7] > 0), n3 = res && res.net3; // (the page's own Resource Timing shows transferSize 0 for every relayed reply, so the sizes are the service worker's)
+    if (hit.length) why.push(`${hit.length} relayed requests transferred nothing (answered from a cache): ${hit.slice(0, 6).map((x) => x[0]).join(', ')}`);
+    const miss = n3 ? n3.list.filter((p) => !lg.some((x) => x[0].slice(0, 70) === p[0])).map((p) => p[0]) : []; if (!n3) why.push('no request list in the record'); else if (miss.length) why.push(`${miss.length} of the page's requests were not relayed: ${miss.slice(0, 6).join(', ')}`);
+    return { on: true, ok: !why.length, why: why.join('; '), sw: lg, notCold: NOTCOLD }; }
+  if (COLD) await coldSetup(); else { try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((rs) => { for (const r of rs) { const w = r.active || r.waiting || r.installing; if (w && /benchsw\.js/.test(w.scriptURL)) r.unregister(); } }).catch(() => {}); } catch (e) { /* none */ } } // (a cold run that was closed half-way: its worker goes)
   const out = []; let fail = '', perLoad = PER;
   t0 = performance.now(); const totalS = () => LOADS * perLoad;
   setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / totalS()) + '%'; }, 500);
   const left = (i) => Math.max(1, Math.round((LOADS - i) * perLoad / 60));
   async function load(v, i) {
     const log = []; g.src = 'about:blank'; await sleep(1500);
+    const cold = COLD ? await coldArm() : null;
     const t1 = performance.now();
     g.src = './index.html?b=' + Date.now() + `#drive-atlas${todH}${qH}-startrec-srsecs${secs}-cruisenow${v ? '-' + v : ''}`;
     const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
@@ -304,8 +456,8 @@ if (MODE === 'start') (async () => {
         let s = null; try { s = g.contentWindow.__startrec; } catch (e) { s = null; }
         if (s && s.done) { res = JSON.parse(JSON.stringify(s.res)); break; }
         const el = (performance.now() - t1) / 1000;
-        msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${name(v)}${typeof runs[i][1] === 'number' ? ', round ' + runs[i][1] : ', warm-up'}): ${s && s.started ? 'recording the first ' + secs + ' s after the splash' : 'loading'}, ${Math.round(el)} s · about ${left(i)} min left`;
-        const cap = DRY ? 900 : i === 0 ? 150 : Math.max(90, secs + 60); // a hung load is cut (the warm-up, a cold load, gets longer); what it recorded is kept
+        msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${name(v)}${typeof runs[i][1] === 'number' ? (PAIR ? ', pair ' : ', round ') + runs[i][1] : ', warm-up'}): ${s && s.started ? 'recording the first ' + secs + ' s after the splash' : 'loading'}, ${Math.round(el)} s · about ${left(i)} min left`;
+        const cap = DRY ? 900 : runs[i][1] === 'warm-up' || COLD ? Math.max(150, secs + 90) : Math.max(90, secs + 60); // a hung load is cut (the warm-up, a cold load, gets longer); what it recorded is kept
         if (el > cap) { let part = null; try { if (s && s.started && s.stop) { s.stop(); const s2 = g.contentWindow.__startrec; if (s2 && s2.done) part = JSON.parse(JSON.stringify(s2.res)); } } catch (e) { part = null; }
           log.push(`cut after ${cap} s (${part ? 'partial record kept' : s && s.started ? 'frames stopped' : s ? 'the splash never went' : 'the game did not start'})`); res = part; break; }
         await sleep(500);
@@ -313,13 +465,13 @@ if (MODE === 'start') (async () => {
     } finally { clearInterval(hk); }
     let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-3).map((e) => 'game: ' + String(e).slice(0, 200)); } catch (e) {}
     const wall = (performance.now() - t1) / 1000;
-    if (i === 1) perLoad = Math.max(secs + 8, Math.round(wall + 2)); // the estimate follows this machine's real load time (the first warm load)
-    return { v, round: runs[i][1], res, wall, hidden: hid || document.hidden, notes: [...errs, ...log] };
+    if (i === NWARM) perLoad = Math.max(secs + 8, Math.round(wall + 2)); // the estimate follows this machine's real load time (the first warm load)
+    return { v, round: runs[i][1], res, wall, hidden: hid || document.hidden, notes: [...errs, ...log], ...runs[i][2], ...(COLD ? { cold: await coldEnd(cold, res) } : {}) };
   }
   // keep the screen on (a display that switches off hides the tab; the suite page asks for its own); asked again when the tab comes back
   let wl = null; const wake = async () => { if (document.hidden || !navigator.wakeLock || out.length >= runs.length) return; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
   wake(); document.addEventListener('visibilitychange', wake);
-  msg.textContent = `About ${Math.round(totalS() / 60)} min: ${LOADS} loads (${vars.length} variants × ${rounds} + a warm-up). Keep this tab on screen.`; await sleep(DRY ? 200 : 3000);
+  msg.textContent = `About ${Math.round(totalS() / 60)} min: ${LOADS} loads (${PAIR ? `${rounds} pairs of ${name(PA)} and ${name(PB)} + ${NWARM} warm-up` : `${vars.length} variants × ${rounds} + a warm-up`}). Keep this tab on screen.`; await sleep(DRY ? 200 : 3000);
   // the text (partial: after each load, while the run goes on; kept by the page that opened it, js: window.__benchLast / the suite)
   const report = (partial) => {
   // the text: per load, then per variant, then the verdicts
@@ -332,21 +484,17 @@ if (MODE === 'start') (async () => {
   const fs = (x, d = 2) => (x == null || !Number.isFinite(+x) ? '?' : (+x).toFixed(d)), fin = (a) => a.filter(Number.isFinite);
   // what a switch reports back in the game's record (js/startrec.js 'active', 'ss4', 'cardhull'); '' = it ran. A token
   // without an entry here can only be shown as read by the game, not as active: add its read-back when a suite needs it
-  const twWhy = (s) => { const t = s.active.treeworker; return !t || !t.on ? 'the game did not start the tree worker' : t.failed ? 'the worker failed: ' + t.failed : ''; };
-  const READ = { treeworker: (s) => twWhy(s) || (s.active.treeworker.used ? '' : s.active.forest === false ? '~the forest was not built before the record ended' : 'the forest used nothing from the worker'), twbake: (s) => twWhy(s) || (s.active.treeworker.earlyBakeMs == null ? 'the atlas was not baked behind the loading screen' : ''),
-    ss4budget: (s) => (s.ss4 ? '' : 'no budget counts'), startslice4: (s) => (s.ss4 ? '' : 'no budget counts'), cardhull: (s) => (s.cardhull ? '' : 'no cardhull stats'), cardhull1: (s) => (s.cardhull ? '' : 'no cardhull stats') };
-  const act = (v, s) => { if (!s || !s.active) return { st: '?', t: 'not reported (a game build from before 15 Dec)' }; if (!v) return { st: 'baseline', t: 'the game as it is (no switch)' };
-    const bad = [], un = []; for (const tk of v.split('-')) { if (s.active.tokens && !s.active.tokens.includes(tk)) { bad.push(tk + ': not in the address the game read'); continue; } const f = READ[tk]; if (!f) { un.push(tk + ' reports nothing back'); continue; } const why = f(s); if (why && why[0] === '~') un.push(tk + ': ' + why.slice(1)); else if (why) bad.push(tk + ': ' + why); } // ('~': cannot be told from this record)
-    return bad.length ? { st: 'INVALID', t: 'INVALID, switch not active (' + bad.join('; ') + ')' } : un.length ? { st: 'unverified', t: `read by the game, not proven active (${un.join('; ')})` } : { st: 'ACTIVE', t: 'ACTIVE (read back from the game)' }; };
-  L.push(`GRIDLESS-START v2 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'}${QT ? ' (forced: -' + QT + ')' : ''} · gpu ${I.adapter || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads (the run had not ended)` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
-  { const w = out[0], m = out.slice(1).filter((r) => r.res);
-    L.push(`HTTP cache: warm-up load fetched ${w && w.res ? w.res.net + ' MB from the network (' + w.res.cached + ' MB from the cache)' : '?'}; the measured loads ${m.length ? f1(av(m.map((r) => r.res.net))) + ' MB from the network on average (most ' + f1(Math.max(...m.map((r) => r.res.net))) + ')' : '?'}: ${m.length && Math.max(...m.map((r) => r.res.net)) < 1.5 ? 'warm for all' : 'not warm for every load (see net per load)'}`); }
+  const act = SRX.act; // (16 Dec: the read-backs moved to SRX above, with the tree worker's 'variants AND placement' and the twin nodes' counters)
+  L.push(`${PAIR ? `GRIDLESS-PAIR v3 · A ${name(PA)} vs B ${name(PB)} · ${rounds} pair${rounds > 1 ? 's' : ''} + ${NWARM} warm-up` : `GRIDLESS-START v3 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up${ROT ? ' · arm order rotated each round' : ''}`}${COLD ? ' · HTTP-cold (shader cache may be warm)' : ''} · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'}${QT ? ' (forced: -' + QT + ')' : ''} · gpu ${I.adapter || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads (the run had not ended)` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
+  { const w = out[0], m = out.filter((r) => r.round !== 'warm-up' && r.res);
+    if (COLD) L.push('HTTP cache: cold=1, every load re-fetched past the cache on purpose: see the HTTP-cold lines of each load (the "net ... MB" figures of a load read 0 under the relay)'); else
+  L.push(`HTTP cache: warm-up load fetched ${w && w.res ? w.res.net + ' MB from the network (' + w.res.cached + ' MB from the cache)' : '?'}; the measured loads ${m.length ? f1(av(m.map((r) => r.res.net))) + ' MB from the network on average (most ' + f1(Math.max(...m.map((r) => r.res.net))) + ')' : '?'}: ${COLD ? 'cold=1: every load was re-fetched past the cache on purpose (see HTTP-cold per load)' : m.length && Math.max(...m.map((r) => r.res.net)) < 1.5 ? 'warm for all' : 'not warm for every load (see net per load)'}`); }
   L.push('per load: first frame / on screen / splash gone (s from page start) · net MB · frames, late (>1.5x the pacer slot), >25 ms per 5 s · worst frames · long tasks · pacer · scale');
   for (const r of out) {
-    const s = r.res, head = `== ${r.round === 'warm-up' ? 'warm-up (discarded)' : name(r.v) + ' #' + r.round}`;
+    const s = r.res, head = `== ${r.round === 'warm-up' ? 'warm-up (discarded' + (PAIR ? ', ' + name(r.v) : '') + ')' : name(r.v) + ' #' + r.round}${r.pair ? ` [pair ${r.pair} ${r.order}, arm ${r.arm}, ran ${r.pos === 1 ? 'first' : 'second'}]` : ''}`;
     if (!s) { L.push(`${head}: NO RESULT${r.notes.length ? ' · ' + r.notes.join(' · ') : ''}`); continue; }
     L.push(`${head}: first frame ${f1(s.firstFrame)} / ${f1(s.onScreen)} / ${f1(s.splash)} s · net ${s.net} MB${s.netBig && s.netBig.length ? ' (' + s.netBig.join(', ') + ')' : ''} · load ${Math.round(r.wall)} s${r.hidden || s.hidden ? ' · TAB HIDDEN, not valid' : ''}`);
-    L.push('  ' + s.buckets.map((b, k) => `${k * 5}-${k * 5 + 5}s ${b.n}/${b.late}/${b.over25}`).join(' · ') + ` (frames/late/>25ms) · first 10 s: ${s.n10} frames, ${s.late10} late, ${s.over10} >25 ms, ${s.below10} s below the full rate ${s.fullFps || '?'} (all ${s.belowAll} s)`);
+    L.push('  ' + s.buckets.map((b, k) => `${k * 5}-${k * 5 + 5}s ${b.n}/${b.late}/${b.over25}`).join(' · ') + ` (frames/late/>25ms) · first 10 s: ${s.n10} frames, ${s.late10} late, ${s.over10} >25 ms, ${s.below3 && !s.below3.known ? 'unknown' : s.below10} s below the full rate ${s.fullFps || '?'} (all ${s.belowAll} s)`);
     if (s.steps && s.steps.length) L.push('  load steps (s from the splash): ' + s.steps.join(', '));
     L.push('  per 5 s, pipelines ' + s.buckets.map((b) => b.pipes).join(' ') + (s.buckets[0] && s.buckets[0].nodes !== undefined ? ' · node builds ' + s.buckets.map((b) => b.nodes).join(' ') + ' · warm-up draws ' + s.buckets.map((b) => b.warm).join(' ') : '') + ' · long tasks ' + s.buckets.map((b) => `${b.lt}/${Math.round(b.ltMs)}ms`).join(' ') + ' · gc? ' + s.buckets.map((b) => b.gc).join(' ') + ' · median ms ' + s.buckets.map((b) => f1(b.med)).join(' ') + ' · scale ' + s.buckets.map((b) => (b.scLo === b.scHi ? b.scLo : b.scLo + '-' + b.scHi)).join(' '));
     L.push('  pacer: ' + (s.pace.join(', ') || '-') + ` · at 10 s ${s.pace10 || '?'}, at the end ${s.paceEnd || '?'}` + (s.gov.length ? ' · governor: ' + s.gov.join(', ') : '') + (s.scale.length > 1 ? ' · scale: ' + s.scale.join(', ') : ''));
@@ -367,14 +515,16 @@ if (MODE === 'start') (async () => {
       L.push(`  long tasks after the splash, longest first (start s, ms after the splash): ${s.longTasks.length ? s.longTasks.map((e) => `${fs(e.t, 1)} s ${e.ms} ms${e.pre >= 5 ? ` (of ${e.full}, ${e.pre} before the splash went)` : e.full > e.ms ? ` (of ${e.full})` : ''}`).join(', ') : 'none'} · ${s.ltN} in all, ${s.ltSum} ms · longest frame gap (measured apart from the tasks): ${s.gapMax ? s.gapMax.ms + ' ms at ' + fs(s.gapMax.t, 1) + ' s' : '?'}`);
       if (s.steps2 && s.steps2.length) L.push('  sub-steps (s from the splash; negative = before it went): ' + s.steps2.join(', '));
       if (r.round !== 'warm-up') { const t = s.active && s.active.treeworker; L.push('  switch: ' + act(r.v, s).t + (t ? ` · tree worker: ${t.failed ? 'failed (' + t.failed + ')' : 'used ' + (t.used || 'nothing')}${t.earlyBakeMs != null ? ', atlas baked early in ' + t.earlyBakeMs + ' ms' : ''}` : '')); } }
+    if (s.v >= 3) L.push(...SRX.loadLines(r, s)); // (16 Dec) the v3 lines: primary, splash at its source, the first control by serial, windows with 20-60 s, record state, switches, HTTP-cold
   }
+  if (PAIR) L.push(...SRX.pairReport(PA, PB, out, secs)); else { // (16 Dec) mode=pair has its own end; mode=start: everything as before, then the v3 summary
   // per variant: means over its loads; verdict vs the game as it is on late frames in the first 10 s
   const rows = vars.map((v) => { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
-    return { v, n: rs.length, late: rs.map((s) => s.late10), fr: rs.map((s) => s.n10), o25: rs.map((s) => s.over10), bl: rs.map((s) => s.below10 ?? NaN), ff: rs.map((s) => s.splash), pace10: rs.map((s) => ((/= ([\d.]+)/.exec(s.pace10 || '') || [])[1] || '?')),
+    return { v, n: rs.length, late: rs.map((s) => s.late10), fr: rs.map((s) => s.n10), o25: rs.map((s) => s.over10), bl: rs.map((s) => (s.below3 && !s.below3.known ? NaN : s.below10 ?? NaN)) /* (16 Dec: an unknown pacer is not 0 s) */, ff: rs.map((s) => s.splash), pace10: rs.map((s) => ((/= ([\d.]+)/.exec(s.pace10 || '') || [])[1] || '?')),
       wq: rs.map((s) => { const m = (s.steps || []).map((x) => /^warm-up queue empty (-?[\d.]+)/.exec(x)).find(Boolean); return m ? +m[1] : NaN; }), // (10 Dec, suite=start4) when the shader warm-up first drained, s from the splash
       lt: rs.map((s) => { const m = (s.longest || []).map((x) => /^(-?[\d.]+) s (\d+) ms/.exec(x)).find((x) => x && +x[1] >= 0); return m ? +m[2] : NaN; }) }; }); // the longest task that began after the splash cleared (of the 4 longest the load kept; '?' if none of them did)
   L.push('summary (mean of the loads): variant: splash gone s | first 10 s: frames drawn, s below the full pace rate, late, >25 ms | pacer rate at 10 s');
-  for (const w of rows) L.push(`${name(w.v)}: ${f1(av(w.ff))} | ${Math.round(av(w.fr))} (${w.fr.join('/')}), ${f1(av(w.bl))} s (${w.bl.join('/')}), ${f1(av(w.late))} (${w.late.join('/')}), ${f1(av(w.o25))} | ${w.pace10.join('/')}`);
+  for (const w of rows) L.push(`${name(w.v)}: ${f1(av(w.ff))} | ${Math.round(av(w.fr))} (${w.fr.join('/')}), ${f1(av(w.bl))} s (${w.bl.map((x) => (Number.isNaN(x) ? 'unknown' : x)).join('/')}), ${f1(av(w.late))} (${w.late.join('/')}), ${f1(av(w.o25))} | ${w.pace10.join('/')}`);
   // (11 Dec, suite=start7) the later windows too, from the per-second rows: 10-15, 15-20, 20-25 and 25-40 s (as far as the record goes)
   const WINS = [[10, 15], [15, 20], [20, 25], [25, 40]].filter(([a]) => a < secs).map(([a, b]) => [a, Math.min(b, secs)]);
   const winR = (s, a, b) => { const R = { n: 0, l: 0, o: 0 }; if (!s.sec) return null; for (let k = a; k < b && k < s.sec.length; k++) { R.n += s.sec[k][0]; R.l += s.sec[k][1]; R.o += s.sec[k][2]; } return R; };
@@ -424,7 +574,8 @@ if (MODE === 'start') (async () => {
     const sprd = (a) => (a.length > 1 ? Math.max(...a) - Math.min(...a) : 0), W5 = [[0, 5], [5, 10], [10, 15], [15, 20], [20, 40]];
     const V2 = vars.map((v) => { const rs = RS(v), A = rs.map((s) => act(v, s)), badA = A.find((a) => a.st === 'INVALID'), sp = (k) => rs.map((s) => (s.tc[k] ? s.tc[k].splash : NaN));
       const rdy = sp('toResponsive'); // a load that never got there counts as the record's length (a lower bound) when variants are compared
-      return { v, rs, st: badA ? 'INVALID' : A.length ? A[0].st : '?', why: (badA || A[0] || { t: 'no valid load' }).t, splash: rs.map((s) => s.tc.splash), ctl: sp('toCtl'), resp: sp('toResp'), rdy, rdyLB: rdy.map((x) => (Number.isFinite(x) ? x : secs)), nr: rdy.filter((x) => !Number.isFinite(x)).length,
+      const mixA = !badA && new Set(A.map((a) => a.st)).size > 1; // (16 Dec) the switch's state differs between this arm's loads
+      return { v, rs, st: badA ? 'INVALID' : mixA ? 'MIXED' : A.length ? A[0].st : '?', why: mixA ? 'MIXED SWITCH STATUS (' + [...new Set(A.map((a) => a.st))].map((k) => `${k} in ${A.filter((a) => a.st === k).length}`).join(', ') + ` of ${A.length} loads)` : (badA || A[0] || { t: 'no valid load' }).t, splash: rs.map((s) => s.tc.splash), ctl: sp('toCtl'), resp: sp('toResp'), rdy, rdyLB: rdy.map((x) => (Number.isFinite(x) ? x : secs)), nr: rdy.filter((x) => !Number.isFinite(x)).length,
         win: W5.map((_, k) => rs.map((s) => s.win && s.win[k] && s.win[k].cov ? s.win[k] : null).filter(Boolean)) }; });
     const ls = (a, d = 2) => a.map((x) => (Number.isFinite(x) ? x.toFixed(d) : 'NR')).join('/');
     L.push('time to control, v2 (docs/perf/TIMECTL-15DEC.md). Responsive = the start of the first 2 s of driving with no frame gap over 100 ms, at least 30 fps drawn and at least 90 % of the pacer\'s slots drawn. NR = not reached in the record. CPU submission against GPU completion: per frame only as the median CPU ms and GPU ms in each load\'s windows line (GPU ms on WebGPU only); when a frame reached the glass is not measured (a page cannot read it).');
@@ -445,9 +596,10 @@ if (MODE === 'start') (async () => {
       const tcmp = (label, a, b, floor, lb) => { if (!a.length || !b.length) { parts.push(`${label} not measured`); return; } const nz = Math.max(floor, sprd(a), sprd(b)), d = av(b) - av(a), word = d < -nz ? 'EARLIER' : d > nz ? 'LATER' : 'same'; if (d < -nz) better.push(label); if (d > nz) worse.push(label);
         parts.push(`${label} ${word} (${fs(av(a))} -> ${fs(av(b))} s from the splash, noise ±${fs(nz)}${lb ? '; a load that never got there counts as ' + secs + ' s' : ''})`); };
       tcmp('first rendered response', fin(D2.resp), fin(w.resp), 0.1, false); tcmp('responsive', D2.rdyLB, w.rdyLB, 0.5, D2.nr + w.nr > 0);
-      const head = w.st === 'INVALID' ? `no verdict, ${w.why}` : (better.length && !worse.length ? 'BETTER' : worse.length && !better.length ? 'WORSE' : better.length ? `MIXED (better: ${better.join(', ')}; worse: ${worse.join(', ')})` : 'no clear difference') + (w.st === 'unverified' ? ' (switch not proven active)' : w.st === '?' ? ' (switch state not reported)' : '') + (w.rs.length < 2 || D2.rs.length < 2 ? ' (one load each: the load-to-load noise is not known, do not decide on this)' : '');
+      const head = w.st === 'INVALID' || w.st === 'MIXED' ? `no verdict, ${w.why}` : (better.length && !worse.length ? 'BETTER' : worse.length && !better.length ? 'WORSE' : better.length ? `MIXED (better: ${better.join(', ')}; worse: ${worse.join(', ')})` : 'no clear difference') + (w.st === 'unverified' ? ' (switch not proven active)' : w.st === '?' ? ' (switch state not reported)' : '') + (w.rs.length < 2 || D2.rs.length < 2 ? ' (one load each: the load-to-load noise is not known, do not decide on this)' : '');
       L.push(`verdict v2 ${w.v} vs default [${TG}] [${w.st}]: ${head} · ${parts.join(' · ')}`); }
   }
+  L.push(...SRX.armReport(vars, out)); } // (16 Dec) v3: every load counted, NR and failures named
   if (fail) L.push(fail);
   L.push(navigator.userAgent);
   return { txt: L.join('\n'), ok }; };
@@ -456,6 +608,7 @@ if (MODE === 'start') (async () => {
   const partialOut = () => { try { const t = report(true).txt; window.__startPartial = { n: out.length, of: runs.length, text: t }; const B = window.__benchLast; if (B && B.isTop) B.store({ suite: 'bench.html' + location.search, build: '?', done: false, n: out.length, of: runs.length, unit: 'loads', text: t }); } catch (e) { /* the run goes on */ } };
   try { for (let i = 0; i < runs.length; i++) { out.push(await load(runs[i][0], i)); if (i < runs.length - 1) partialOut(); } } catch (e) { fail = e.message; }
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
+  if (COLDS.reg) { try { await swMsg({ cold: 'off' }); await COLDS.reg.unregister(); } catch (e) { /* its own timer removes it */ } }
   const { txt, ok } = report(false);
   document.getElementById('card').style.maxWidth = '960px';
   document.getElementById('card').innerHTML = `<h1>${fail || !ok.length ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Done · some loads not valid (tab hidden)' : 'Done'}</h1>${DRY ? '<div>DRY RUN, not a measurement</div>' : ''}<div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:360px"></textarea>`;
@@ -898,6 +1051,10 @@ SUITES.start10 = ['mode=start&t=treeworker,twbake&rounds=3&secs=40']; // 15 Dec 
 SUITES.start8low = ['mode=start&t=ss5share,ss5share-ss5near&rounds=3&secs=40&q=low']; // 14 Dec: the same as start8 with every load forced to the Low tier (-qlow)
 SUITES.start11 = ['mode=start&t=treeworker,twbake&rounds=3&secs=40']; // 15 Dec (docs/perf/TIMECTL-15DEC.md): the same loads as start10, read with the v2 report: 'summary 4' (time to control: first control, first rendered response, responsive), 'summary 5' (the five windows 0-5 ... 20-40 s), 'switches' (was the worker really used) and 'verdict v2'; ~8 min
 SUITES.start12 = ['mode=start&t=treeworker,twinnodes,treeworker-twinnodes&rounds=3&secs=40']; // 15 Dec (plan work order B, docs/review/GRAPHICS-PERFORMANCE-PLAN-15DEC.md): current / tree worker / twin node reuse / both, slicing off, v2 report
+SUITES.start13 = ['mode=pair&a=default&b=treeworker&pairs=5&secs=60']; // 16 Dec (plan v2 item 5, docs/perf/TIMECTL2-16DEC.md): the tree worker (B) against the game as it is (A) in 5 alternating pairs (A B, B A, B A, A B, A B), 60 s records, a warm-up per arm; ~17 min. Read 'pair verdict', 'PRIMARY delta' and the 20-60 s rows
+SUITES.start13low = ['mode=pair&a=default&b=treeworker&pairs=5&secs=60&q=low']; // the same, every load forced to Low
+SUITES.start14 = ['mode=pair&a=treeworker&b=treeworker-twinnodes&pairs=5&secs=60']; // 16 Dec (plan v2 items 3 and 5): tree worker + twin nodes (B) against the tree worker alone (A), 5 alternating pairs, 60 s records; ~17 min. A load whose twin nodes report no shares or a fallback is not counted (switch not verified)
+SUITES.start14low = ['mode=pair&a=treeworker&b=treeworker-twinnodes&pairs=5&secs=60&q=low']; // the same, every load forced to Low
 SUITES.start6 = ['mode=start&t=startslice3,startslice4&rounds=3']; // 11 Dec (docs/perf/STARTSLICE4-11DEC.md): the game as it is against round 3 (-startslice3) and round 4 (-startslice4: round 3 + one time budget per frame shared by the build slices, the shader warm-up and the world dressing's pieces, until the start-up is done); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min; judge seconds 5-10 by 'summary 3' and 'verdict 5-10 s'
 SUITES.start5 = ['mode=start&t=treeslice-grassslice,startslice3&rounds=3']; // 11 Dec (docs/perf/STARTSLICE3-11DEC.md): the game as it is against round 1 (-treeslice-grassslice) and round 3 (-startslice3: round 1 + the pacer held at its start rate until the start-up is done, the shader warm-up from the forest on, the ground dressing and furniture shown once their shaders are built, the tree-card outlines later and in smaller slices); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
 SUITES.start4 = ['mode=start&t=treeslice-grassslice,startslice2&rounds=3']; // 10 Dec (docs/perf/STARTSLICE2-10DEC.md): the game as it is against the start-up slicing of round 1 (-treeslice-grassslice) and round 2 (-startslice2: round 1 + the tree variants grown during the first frame's shader compile, the shader warm-up from the first frame on screen, each late piece shown once its meshes were warmed); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
@@ -911,7 +1068,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => documen
 // expected seconds of one step, from the same numbers the modes use for their own progress bars
 const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ? +P.get(k) : d);
   if (P.get('mode') === 'gpu') return ((P.get('spot') || 'fest,pinewood,neon').split(',').filter(Boolean).length) * (n('settle', 40) + 8 * 1.25 + 30);
-  if (P.get('mode') === 'start') { if (P.get('dry') === '1') return 3 * (20 + 5 + 4) + 1; const nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 8), r = Math.max(1, Math.min(4, n('rounds', 2))), sc = Math.max(10, Math.min(60, n('secs', 25)));
+  if (P.get('mode') === 'pair') { if (P.get('dry') === '1') return 4 * (20 + 5 + 4) + 1; return (2 + 2 * Math.max(1, Math.min(12, n('pairs', 5)))) * (20 + Math.max(10, Math.min(60, n('secs', 60))) + 4) + 3; } // (16 Dec) two warm-ups + two loads a pair
+  if (P.get('mode') === 'start') { if (P.get('dry') === '1') return 3 * (20 + 5 + 4) + 1; const nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 8), r = Math.max(1, Math.min(8, n('rounds', 2))), sc = Math.max(10, Math.min(60, n('secs', 25)));
     return (1 + r * nv) * (20 + sc + 4) + 3; } // the mode's own estimate: per load ~20 s to the splash + the record + 4 s
   if (P.get('mode') === 'regress') { // the mode's own estimate: per load blank 1.5 + ~8 s to the stats line + settle + parked + driving + 2; a warm-up; his car's leg
     const dr1 = P.get('dry') === '1', nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 1), r = dr1 ? 1 : Math.max(1, Math.min(4, n('rounds', 2)));
@@ -924,7 +1082,7 @@ const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ?
   if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
   const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
   return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
-const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start' || P.get('mode') === 'regress') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
+const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start' || P.get('mode') === 'pair' || P.get('mode') === 'regress') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
 const mins = (s) => Math.max(1, Math.round(s / 60)), clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 document.title = 'Gridless test suite';
 $('bar').style.display = 'none';
