@@ -23,9 +23,13 @@
   // follows the preceding section with a delay. Units are viewport heights.
   function spine(age, lag, stride) {
     const t = age-lag;
-    const climb = ease(-1.72,2.7,t);
-    const dive = ease(3.1,6.15,t);
-    const burial = ease(3.0,6.95,age);
+    const glide=(a,b,x)=>{
+      const f=Math.max(0,Math.min(1,(x-a)/(b-a)));
+      return f*f*f*(10+f*(6*f-15));
+    };
+    const climb = glide(-2.2,3.15,t);
+    const dive = glide(2.75,6.6,t);
+    const burial = glide(2.7,7.35,age);
     const x = stride*(t-1.2+0.38*ease(2.2,5.8,t));
     const y = -0.124+(0.305*climb-0.078*dive)*(1-0.94*burial) - 0.033*ease(0.6,2.8,lag)*climb;
     const z = 0.148*t + 0.068*ease(0.6,3.5,t);
@@ -42,7 +46,7 @@
   for(let j=0;j<=steps;j++){
     const a=2*Math.PI*j/steps;
     wave[3*j]=Math.cos(a);wave[3*j+1]=Math.sin(a);
-    wave[3*j+2]=1+0.029*Math.sin(5*a)+0.012*Math.cos(9*a)+0.017*Math.sin(3*a);
+    wave[3*j+2]=1+0.016*Math.sin(5*a)+0.006*Math.cos(9*a)+0.017*Math.sin(3*a);
   }
   for(let i=0;i<rings;i++)for(let j=0;j<=steps;j++){
     const k=68-i,c=wave[3*j],s=wave[3*j+1];
@@ -88,7 +92,7 @@
       const roll=Math.min(1,Math.max(0,-k)/9);
       const lip=k<=0;
       const base=lip ? radius*(1-Math.pow(roll,1.65)) :
-        radius*(1+0.20*ease(0.1,1.8,lag)+0.02*Math.sin(lag*3.4)-0.024*(ledge===1?1:0));
+        radius*(1+0.20*ease(0.1,1.8,lag)+0.02*Math.sin(lag*3.4)-0.012*(ledge===1?1:0));
       const d=lip ? -0.115*roll*roll+0.009*Math.sin(roll*6.28) : 0;
       for(let j=0;j<=steps;j++){
         const c=wave[3*j],s=wave[3*j+1];
@@ -96,10 +100,10 @@
         const nx=bx*c+cx*s, ny=by*c+cy*s, nz=bz*c+cz*s;
         const light=Math.max(0,ny*0.78+nx*Math.sign(sunSide)*0.46-nz*0.33);
         const edge=Math.pow(Math.max(0,1-Math.abs(nz)),4)*Math.max(0,ny);
-        const fold=ledge===1?0.83:ledge===2?1.04:0.96;
-        let tone=(0.135+0.32*light+0.21*edge+0.046*grit)*fold;
+        const fold=ledge===1?0.92:ledge===2?1.02:0.98;
+        let tone=(0.135+0.32*light+0.21*edge+0.028*grit)*fold;
         if(lip)tone=(0.205+0.3*light+0.04*grit)*Math.exp(-roll*6.4)+0.012;
-        emit(c,s,base*wave[3*j+2]*(1+0.014*grit),d,tone,1);
+        emit(c,s,base*wave[3*j+2]*(1+0.006*grit),d,tone,1);
       }
     }
     for(let i=0;i<hairs;i++){
@@ -235,8 +239,10 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
 // is deep, half as big at the far end), hanging level and turned 48 degrees toward us, seen side-on (1 degree below), so
 // its mouth shows as a wide, flat, level ellipse.
 // Projected barrel with rounded shoulders, foreshortened hoops and a deep axial port.
+const hullAxis=vec2f(0.985,0.172);
+const portStation=0.957;
 fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
-  let p=vec2f(0.985*q.x+0.172*q.y,0.985*q.y-0.172*q.x);
+  let p=vec2f(dot(q,hullAxis),dot(q,vec2f(-hullAxis.y,hullAxis.x)));
   let aa=0.65/(u.a.y*u.fr.w);
   let shoulder=max(abs(p.x)-0.75,0.0);
   let radius=0.129-0.012*p.x*p.x-0.027*smoothstep(0.74,1.0,abs(p.x));
@@ -256,7 +262,7 @@ fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
   var col=(vec3f(0.038,0.036,0.041)+sky*0.038+light*(0.17*key+0.28*rim)+sunC*rim*0.24)*metal;
   col*=1.0-shoulder*1.5;
   col+=light*band*(0.20+0.21*z+0.14*key);
-  let mouth=length(vec2f((p.x-0.957)*2.12,p.y));
+  let mouth=length(vec2f((p.x-portStation)*2.12,p.y));
   let aperture=1.0-smoothstep(0.073-aa,0.073+aa,mouth);
   col=mix(col,vec3f(0.009)+light*0.05*smoothstep(0.04,0.078,mouth),aperture);
   col+=light*(0.13+0.16*max(0.0,v))*(1.0-smoothstep(0.002,aa+0.006,abs(mouth-0.078)));
@@ -265,9 +271,8 @@ fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
 
 fn patrolPosition(fi:f32,pp:f32,t:f32)->vec2f {
   let aspect=u.a.x/u.a.y;
-  let clear=u.fr.y+0.36*u.fr.w+0.03+0.03*fi;
-  let base=u.a.w-0.13-0.05*fi;
-  let y=mix(base,max(base,clear),smoothstep(0.0,0.65,u.fr.z));
+  // Fixed lanes leave clearance even when the carrier is invisible.
+  let y=u.a.w-0.13+0.018*fi;
   return vec2f((0.24+0.52*fi+0.172*sin(pp))*aspect,y+0.0015*sin(t*0.41+fi));
 }
 
@@ -408,27 +413,40 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       // the sun's glare still spills over it when it passes in front
       c += u.sun.rgb * exp(-d * 5.5) * 0.28 * u.b.w * ship * u.fr.z * u.fr.z;
     }
-    // unloading: every half minute a dozen or so small craft leave its mouth one after another, no more than points
-    // of light at this distance, and sink slowly toward the desert, spreading and fading out as they near it
-    if (fq.x > 0.5 && fq.x < 3.2 && fq.y > -0.4 && fq.y < 2.4) {
-      let wave = fract(t / 30.0) * 30.0;
-      for (var i = 0; i < 13; i++) {
-        let fi = f32(i);
-        let h1 = hash(vec2f(fi, 3.7));
-        let h2 = hash(vec2f(fi, 9.1));
-        let h3 = hash(vec2f(fi, 15.3));
-        let fp = clamp((wave - h1 * 4.5) / (20.0 + 5.0 * h2), 0.0, 1.0);
-        let out = 1.0 - exp(-1.6 * fp);
-        let fall = pow(fp, 1.5);
-        let ep = vec2f(0.937 + 0.01 * h2 + (0.3 + 0.35 * h3) * out + (h2 - 0.3) * 0.5 * fp, 0.165 + (h3 - 0.5) * 0.055 + 0.05 * out + (1.3 + 0.6 * h1) * fall);
-        let ev = normalize(vec2f((0.3 + 0.35 * h3) * 1.6 * exp(-1.6 * fp) + (h2 - 0.3) * 0.5, 0.08 * exp(-1.6 * fp) + (1.3 + 0.6 * h1) * 1.5 * sqrt(fp)));
-        let er = (fq - ep) / px;
-        let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
-        let on = smoothstep(0.0, 0.04, fp) * (1.0 - smoothstep(0.45, 1.0, fp)) * u.fr.z * smoothstep(0.985, 1.0, u.fr.z);
-        // a bright point with a short faint streak behind it, so it reads as something moving, not a star
-        let glow = exp(-dot(eq, eq) * 0.6) + 0.4 * exp(-eq.y * eq.y * 0.8) * smoothstep(-8.0, 0.0, eq.x) * step(eq.x, 0.0);
-        c = mix(c, sky * 0.45, clamp(glow, 0.0, 1.0) * 0.5 * day * on);
-        c += vec3f(1.0, 0.82, 0.6) * glow * (0.8 + 0.5 * nt) * (0.8 + 0.2 * sin(t * 3.0 + fi * 2.4)) * on;
+    // The port and launch path use the same projection. Stay on axis
+    // until clear of the lip, then peel into separate descent lanes.
+    if(fq.x>0.75 && fq.x<2.35 && fq.y>0.02 && fq.y<2.1){
+      let port=hullAxis*portStation/dot(hullAxis,hullAxis);
+      // Restart departures only once the port has cleared the mobile breach.
+      let period=select(30.0,40.0,u.ex.z<0.9);
+      let clock=max(0.0,t-select(0.0,15.5,u.ex.z<0.9));
+      let wave=clock-period*floor(clock/period);
+      for(var i=0;i<5;i++){
+        let fi=f32(i);
+        let age=wave-0.6-2.45*fi;
+        if(age<0.0 || age>=16.0){continue;}
+        let launchTime=t-age+29.0;
+        let cycle=launchTime-130.0*floor(launchTime/130.0);
+        if(cycle<23.0 || cycle>88.0){continue;}
+        let lane=sin(fi*2.4);
+        let turn=max(0.0,age-1.0);
+        let run=0.42*(1.0-exp(-0.31*age));
+        let bend=vec2f(0.0006+0.0018*lane,0.006+0.0009*lane);
+        let pos=port+hullAxis*run+bend*turn*turn;
+        let delta=fq-pos;
+        let span=max(px*2.1,0.031+0.011*smoothstep(0.0,4.0,age));
+        if(dot(delta,delta)>6.0*span*span){continue;}
+        let heading=normalize(hullAxis*(0.1302*exp(-0.31*age))+2.0*bend*turn);
+        let local=vec2f(dot(delta,heading),dot(delta,vec2f(-heading.y,heading.x)))/span;
+        let width=px/span;
+        let fuselage=length(local*vec2f(1.0,2.7))-1.0;
+        let fin=max(abs(local.y)-0.88,abs(local.x+0.52*abs(local.y))-0.24);
+        let cover=1.0-smoothstep(-width*0.55,width*0.55,min(fuselage,fin));
+        let visible=smoothstep(0.0,0.19,age)*(1.0-smoothstep(9.0,16.0,age))*smoothstep(0.55,0.98,u.fr.z);
+        let shell=mix(vec3f(0.035,0.038,0.048),vec3f(0.42,0.40,0.36),smoothstep(-0.1,0.48,-local.y));
+        c=mix(c,shell,cover*visible);
+        let jet=local+vec2f(0.85,0.0);
+        c+=vec3f(1.0,0.68,0.36)*visible*exp(-dot(jet,jet)*7.5)*smoothstep(0.22,0.65,age);
       }
     }
   }
@@ -646,8 +664,8 @@ fn breachOrigin()->f32 {
       let s=select(-1.0,1.0,j%2u==0u);
       // Rotate each blade around its inboard end, fixed to the fuselage.
       let pair=f32(j/2u);
-      let phase=t*14.0+fi*1.7-pair*0.28;
-      let lift=0.19+0.11*sin(phase)+0.009*sin(2.0*phase);
+      let phase=t*11.2+fi*1.7-pair*0.28;
+      let lift=0.19+0.078*sin(phase)+0.004*sin(2.0*phase);
       let hinge=vec2f(0.12-pair*0.74+s*0.16,-0.50);
       size=vec3f(1.33-pair*0.13,0.058,0.12);
       rot=-s*lift;
@@ -662,6 +680,13 @@ fn breachOrigin()->f32 {
       offset.x*=yaw;
       size.x*=mix(0.46,1.0,abs(yaw));
       rot*=yaw;
+      if(j<=5u){
+        // Rounded cabin and canopy, 12 longitude by 6 latitude cells.
+        let lon=(f32(face%12u)+0.5+0.5*p.x)*0.52359878;
+        let lat=(f32(face/12u)-2.5+0.5*p.y)*0.52359878;
+        point=vec3f(cos(lat)*cos(lon),sin(lat),cos(lat)*sin(lon));
+        norm=normalize(point/size);
+      }
     }
   }
 
@@ -765,7 +790,7 @@ struct SurfaceVertex {
   let mist=exp(-height*14.0)*(0.42+0.64*wind);
   let trickle=smoothstep(0.61,0.95,stream)*exp(-height*8.0)*0.58;
   let sand=mix(u.d1.rgb,u.hor.rgb,0.53);
-  var shaded=mix(v.albedo+grain*0.028,sand,clamp(mist+trickle,0.0,0.93));
+  var shaded=mix(v.albedo+grain*0.014,sand,clamp(mist+trickle,0.0,0.93));
   if(u.env.y>0.5){shaded+=vec3f(0.32,0.22,0.1)*step(0.94,fract(height*70.0));}
   return vec4f(shaded,smoothstep(0.0,0.014,boundary));
 }
@@ -878,7 +903,11 @@ struct SurfaceVertex {
       }
       geometry.setPipeline(models);geometry.setBindGroup(0,parts);
       if(U[61]>0) geometry.draw(36,14);
-      if(U[52]>0) geometry.draw(36,16,0,14);
+      if(U[52]>0) for(const base of [14,22]){
+        geometry.draw(36,4,0,base);
+        geometry.draw(432,2,0,base+4);
+        geometry.draw(36,2,0,base+6);
+      }
 
       geometry.end();
     }
