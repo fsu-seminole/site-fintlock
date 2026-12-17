@@ -13,11 +13,32 @@ let n=0;
 for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[1440,720],[2560,720]]){
  state.mobile=width<=760;
  let breach=0,catchAt=0,peak=0,hold=0;
+ const aspect=width/height;
+ let leftmost=aspect,rightmost=0,lastWest,lastEast,splitAtStart;
+ let westTurn=0,eastTurn=0;
  for(let i=0;i<6000;i++){
  let t=i/60;
  const u=w.FLDesert.fill(state,t,width,height,0,0,false);
- assert.equal(u.length,76);
+ assert.equal(u.length,84);
  assert(u.every(Number.isFinite));
+ // Protect separate search areas even during a breach and a carrier transit.
+ const west=u[79],east=u[83];
+ assert(u[76]>=0.06 && u[80]<=aspect-0.06 && u[80]-u[76]>0.12,'wing clearance');
+ assert(west>0 && east<aspect && east-west>=Math.min(0.21*aspect,0.137),'beam separation');
+ if(i){
+   assert(Math.max(Math.abs(west-lastWest),Math.abs(east-lastEast))<0.005*aspect,'searchlight jumped');
+ }else{
+   splitAtStart=u[80]-u[76];
+   assert(u[78]<0 && u[82]>0,'start facing out');
+ }
+ if(t===8)assert(u[80]-u[76]>splitAtStart+0.30*aspect,'patrol must fan out');
+ if(!westTurn && u[78]>0)westTurn=t;
+ if(!eastTurn && u[82]<0)eastTurn=t;
+ if(t<=30){
+   leftmost=Math.min(leftmost,west);
+   rightmost=Math.max(rightmost,east);
+ }
+ lastWest=west;lastEast=east;
  if(!breach&&u[63]>0){
    breach=t;
    const center=u[55]*height/width;
@@ -57,9 +78,12 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
  n++;
  }
  assert(breach&&catchAt>breach&&catchAt<17 && peak>0.175 && hold>65);
+ assert(eastTurn-westTurn>2,'stagger the return legs');
+ assert(leftmost<0.13*aspect && rightmost>0.87*aspect,'reach both flanks');
  console.log(width,breach,catchAt);
  const u=w.FLDesert.fill(state,35,width,height,0,0,true);
  for(let i of [46,52,57,61,66])assert.equal(u[i],0);
+ assert(u.subarray(76).every(v=>v===0));
 }
 // First visit must expose the new profile without requiring a replay.
 state.mobile=true;
@@ -101,7 +125,7 @@ for(const h of ['distant','foothill','h1','h2','h3']){
  assert(shader.includes('smoothstep('+h+'-edgeAA,'+h+',y)'));
 }
 assert.equal(shader.match(/\* skyMask;/g).length,2,'Mask both bloom and flare');
-assert(!shader.split('fn patrolPosition(')[1].split('}')[0].includes('u.fr'));
+assert.equal(shader.match(/select\(u.west,u.east,/g).length,2,'share routes between lamps and hulls');
 assert(shader.includes('hullAxis*portStation/dot(hullAxis,hullAxis)'));
 assert(!shader.includes('sign(X-sunP.x)'));
 assert(!shader.includes('sign(u.b.x-uv.x)'));
@@ -177,7 +201,7 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  createShaderModule({code}){assert(code.includes('@vertex fn terrain'));return {code}},
  createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {entry:vertex.entryPoint,getBindGroupLayout(){}}},
  createTexture(){return {createView(){},destroy(){}}},createCommandEncoder(){return{beginRenderPass(){return pass},finish(){}}},
- createBuffer({size}){assert([304,w.FLDesert.cycle.byteLength,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
+ createBuffer({size}){assert([336,w.FLDesert.cycle.byteLength,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
  const canvas={getContext(){return{configure(){},getCurrentTexture(){return{createView(){}}}}}};
  const host={querySelector:()=>canvas,getBoundingClientRect:()=>({width:1440,height:720,top:0}),addEventListener(){},classList:{add(){}}};
  const opts={wind:0,quality:'Auto',wire:false};
