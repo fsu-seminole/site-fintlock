@@ -153,7 +153,7 @@
     const stride = Math.min(0.123, aspect*0.132);
     const extension = strike && active ? ease(-1.0,1.7,age)*(1-ease(4.1,7.1,age)) : 0;
     // Keep the bike opaque until it has passed the back of the cavity.
-    const scale = m ? 0.76 : 1;
+    const scale = m ? 0.60 : 1;
     const pull = strike ? ease(0.72,1.68,age) : 0;
     const head = spine(age,0,stride);
     U[68]=vent+sign*scale*head[0];
@@ -670,10 +670,15 @@ fn breachOrigin()->f32 {
     bank=sin(pp)*0.26+alert*0.18; opacity=u.ex.x;
     if(j<4u){
       let s=select(-1.0,1.0,j%2u==0u);
-      let beat=sin(t*22.0+fi+f32(j/2u)*0.9);
-      rot=s*(0.34+beat*0.34);
-      offset=vec2f(s*1.28-f32(j/2u)*0.65,-0.8-beat*0.46);
-      size=vec3f(1.4,0.066,0.16);opacity*=0.72;
+      // Rotate each blade around its inboard end, fixed to the fuselage.
+      let pair=f32(j/2u);
+      let phase=t*14.0+fi*1.7-pair*0.28;
+      let lift=0.23+0.24*sin(phase)+0.025*sin(2.0*phase);
+      let hinge=vec2f(0.12-pair*0.74+s*0.16,-0.50);
+      size=vec3f(1.33-pair*0.13,0.058,0.12);
+      rot=-s*lift;
+      offset=hinge+s*size.x*vec2f(cos(rot),sin(rot));
+      opacity*=0.72;
       paint=vec3f(0.46,0.51,0.59);
     } else if(j==4u){size=vec3f(1.54,0.31,0.4);offset.y=-0.29;}
     else if(j==5u){size=vec3f(0.55,0.27,0.39);offset=vec2f(0.63,-0.62);paint=vec3f(0.34,0.54,0.62);}
