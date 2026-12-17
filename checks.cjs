@@ -16,7 +16,7 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
  for(let i=0;i<6000;i++){
  let t=i/60;
  const u=w.FLDesert.fill(state,t,width,height,0,0,false);
- assert.equal(u.length,72);
+ assert.equal(u.length,76);
  assert(u.every(Number.isFinite));
  if(!breach&&u[63]>0){
    breach=t;
@@ -29,8 +29,8 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
    const [dx,dy]=w.FLDesert.spine(u[63],0,u[67]);
    const headX=u[55]+u[58]*dx;
    assert(headX>0.075 && headX<width/height-0.075);
-   if(u[63]>=2.12)assert(!u[61]);
-   if(u[63]<1.9)assert.equal(u[61],1);
+   if(u[63]>=2.8)assert(!u[61]);
+   if(u[63]<2.62)assert.equal(u[61],1);
    assert(Math.abs(u[54]-(state.mobile?0.45:1))<1e-6);
    if(state.mobile) assert.equal(u[46],0);
    if(t<20)hold++;
@@ -81,9 +81,36 @@ assert(shader.includes('hullAxis*portStation/dot(hullAxis,hullAxis)'));
 assert(!shader.includes('sign(X-sunP.x)'));
 assert(!shader.includes('sign(u.b.x-uv.x)'));
 assert(!shader.includes('abs(y-hz)<0.16'));
-assert(shader.includes('geometry.draw(6,288)'));
-assert(shader.includes('for(const base of [14,26])'));
+assert(shader.includes('geometry.draw(6,576)'));
+assert(shader.includes('for(const base of [0,12])'));
 assert(shader.includes('makePipeline("sandSplash","sandMaterial",[],false)'));
+const bikeSize=w.FLDesert.buildBike(peakFrame);
+assert(bikeSize%3===0 && bikeSize*6<=w.FLDesert.cycle.length);
+for(const [width,height] of [[360,472],[390,844],[1440,720],[2560,720]]){
+ state.mobile=width<760;
+ for(const pass of [0,2,3]){
+   let prevX,depth=0;
+   for(let i=-1150;i<=285;i++){
+     const age=i/100, u=w.FLDesert.fill(state,40*pass+5+age,width,height,0,0,false);
+     if(prevX!==undefined)assert((u[60]-prevX)*u[58]>=0,'bike reversed during approach');
+     prevX=u[60];
+     if(i%10===0 && u[61]>0){
+       assert.equal(w.FLDesert.buildBike(u),bikeSize);
+       assert(w.FLDesert.cycle.subarray(0,bikeSize*6).every(Number.isFinite));
+     }
+     assert(u[73]>=depth && u[73]<=1);
+     depth=u[73];
+     if(age>=0 && age<=2.74) assert.equal(u[61],1,'opacity cut before occlusion');
+     if(age>2.81) assert.equal(u[61],0);
+     if(age>1.55 && age<2.62) assert.equal(u[71],1);
+   }
+   assert.equal(depth,1);
+ }
+ const escape=w.FLDesert.fill(state,47,width,height,0,0,false);
+ assert.equal(escape[63],-100);assert.equal(escape[73],0);assert.equal(escape[61],1);
+}
+state.mobile=false;
+console.log('Bike approach, mesh, intake and escape OK');
 const rows=[];
 const el=k=>({value:0,hidden:true,dataset:{example:k},classList:{add(){},remove(){},contains(){return false}},setAttribute(){},focus(){},showModal(){},querySelector(){return {getContext:()=>new Proxy({},{get:()=>()=>{}})}}});
 const demos=[0,1,2].map(el),elements={},get=k=>elements[k]??=el(k);
@@ -103,19 +130,19 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
    assert.equal(this.entry,'burrower');
    assert.equal(n,w.FLDesert.indices.length);
    draws.push([n]);
- },setPipeline(p){this.entry=p.entry},setBindGroup(){},draw(...args){assert.equal(this.entry,({3:"vs",36:"model",432:"model",672:"terrain",6:"sandSplash"})[args[0]],"Wrong shader for "+args[0]+" vertices");draws.push(args)},end(){}};
+ },setPipeline(p){this.entry=p.entry},setBindGroup(){},draw(...args){assert.equal(this.entry,({3:"vs",36:"model",432:"model",672:"terrain",6:"sandSplash",[bikeSize]:"bike"})[args[0]],"Wrong shader for "+args[0]+" vertices");draws.push(args)},end(){}};
  const device={limits:{maxTextureDimension2D:8192},queue:{writeBuffer(){},submit(){}},lost:new Promise(()=>{}),
  createShaderModule({code}){assert(code.includes('@vertex fn terrain'));return {code}},
  createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {entry:vertex.entryPoint,getBindGroupLayout(){}}},
  createTexture(){return {createView(){},destroy(){}}},createCommandEncoder(){return{beginRenderPass(){return pass},finish(){}}},
- createBuffer({size}){assert([288,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
+ createBuffer({size}){assert([304,w.FLDesert.cycle.byteLength,w.FLDesert.indices.byteLength,w.FLDesert.buildSurface(peakFrame).byteLength].includes(size))},createBindGroup(){}};
  const canvas={getContext(){return{configure(){},getCurrentTexture(){return{createView(){}}}}}};
  const host={querySelector:()=>canvas,getBoundingClientRect:()=>({width:1440,height:720,top:0}),addEventListener(){},classList:{add(){}}};
  const opts={wind:0,quality:'Auto',wire:false};
  const win={FLSky:{host,get:()=>state,on(){}},sceneOptions:opts,dispatchEvent(){}};
  const context={navigator:{gpu:{requestAdapter:async()=>({requestDevice:async()=>device}),getPreferredCanvasFormat(){return 'bgra8unorm'}}},window:win,document:{getElementById:get,addEventListener(){}},GPUBufferUsage:{},GPUTextureUsage:{},performance:{now:()=>0},requestAnimationFrame:f=>requests.push(f),devicePixelRatio:1,CustomEvent:class{},console};
  await vm.runInNewContext(read('desert.js'),context);
- assert.equal(pipelines.length,5);
+ assert.equal(pipelines.length,6);
  opts.restart(true);
  let now=0;
  function frame(dt){now+=dt;requests.splice(0).forEach(cb=>cb(now))}
@@ -123,7 +150,7 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  assert(canvas.width<1440);
  for(let i=0;i<1400;i++)frame(16);
  assert.equal(canvas.width,1440);
- for(const n of [3,6,36,432,672,w.FLDesert.indices.length])assert(draws.some(d=>d[0]===n));
+ for(const n of [3,6,36,432,672,bikeSize,w.FLDesert.indices.length])assert(draws.some(d=>d[0]===n));
  console.log('Mock GPU pipelines, draw calls and resolution recovery OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
