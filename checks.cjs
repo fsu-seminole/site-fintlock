@@ -73,6 +73,24 @@ assert.equal(fresh.FLDesert.fill(state,11,650,834,0,0,false)[59],0);
 const mesh=w.FLDesert.buildSurface(peakFrame);
 assert(w.FLDesert.indices.every(i=>i<mesh.length/6));
 assert.equal(w.FLDesert.indices.length%3,0);
+// Each tooth has two shaded sides sharing a lit spine and a single tip.
+// Check that changing resolution cannot separate them or widen the mouth.
+function checkTeeth(height,age){
+ const u=w.FLDesert.fill(state,5+age,height*0.75,height,0,0,false);
+ const v=w.FLDesert.buildSurface(u), indices=w.FLDesert.indices;
+ const first=78*65, tips=[];
+ for(let b=first,i=77*64*6;b<v.length/6;b+=4,i+=6){
+   assert.deepEqual([...indices.subarray(i,i+6)],[b,b+1,b+3,b+1,b+2,b+3]);
+   const p=b*6;
+   const width=Math.hypot(...[0,1,2].map(k=>v[p+k]-v[p+12+k]));
+   assert(width>0 && width<0.01*u[54]);
+   assert(v[p+9]>v[p+3] && v[p+9]>v[p+15]);
+   tips.push(...v.subarray(p+18,p+21));
+ }
+ assert.equal(tips.length,336*3);
+ return tips;
+}
+for(const age of [1.95,2.66,3.7])assert.deepEqual(checkTeeth(360,age),checkTeeth(1440,age));
 state.mobile=false;
 console.log(n,'finite frames, reduced motion, syntax and IDs OK');
 const shader=read('desert.js');
