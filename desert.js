@@ -38,7 +38,7 @@
 
   // A reusable triangle strip across the exterior, rolled lip and inner cavity.
   // Lighting and texture are attached to the moving surface, not screen pixels.
-  const steps=64, rings=78, hairs=272;
+  const steps=64, rings=78, hairs=336;
   const packed=new Float32Array((rings*(steps+1)+hairs*3)*6);
   const indices=new Uint16Array((rings-1)*steps*6+hairs*3);
   const roughness=new Float32Array(rings*(steps+1));
@@ -60,9 +60,9 @@
   for(let i=0;i<hairs*3;i++)indices[count++]=rings*(steps+1)+i;
   function buildSurface(u){
     const scale=u[54], age=u[63], stride=u[67], dir=u[58];
-    const sunSide=(u[4]*u[0]/u[1]-u[55])*dir;
+    const sunSide=Math.max(-1,Math.min(1,(u[4]-0.5)*2))*dir;
     const day=ease(-8,12,u[9]), open=ease(-0.55,2.0,age)*(1-ease(4.05,5.8,age));
-    const radius=0.084+0.010*open;
+    const radius=0.083+0.013*open;
     let cursor=0;
     // The final rings turn inward along the head tangent. They share its
     // reference frame so the teeth cannot slip when the animal pitches down.
@@ -92,29 +92,31 @@
       const roll=Math.min(1,Math.max(0,-k)/9);
       const lip=k<=0;
       const base=lip ? radius*(1-Math.pow(roll,1.65)) :
-        radius*(1+0.20*ease(0.1,1.8,lag)+0.02*Math.sin(lag*3.4)-0.012*(ledge===1?1:0));
+        radius*(1+0.16*ease(0.1,1.8,lag)+0.026*Math.sin(lag*3.4)-0.023*(ledge===1?1:0));
       const d=lip ? -0.115*roll*roll+0.009*Math.sin(roll*6.28) : 0;
       for(let j=0;j<=steps;j++){
         const c=wave[3*j],s=wave[3*j+1];
         const grit=roughness[i*(steps+1)+j];
         const nx=bx*c+cx*s, ny=by*c+cy*s, nz=bz*c+cz*s;
-        const light=Math.max(0,ny*0.78+nx*Math.sign(sunSide)*0.46-nz*0.33);
+        const light=Math.max(0,ny*0.78+nx*sunSide*0.46-nz*0.33);
         const edge=Math.pow(Math.max(0,1-Math.abs(nz)),4)*Math.max(0,ny);
-        const fold=ledge===1?0.92:ledge===2?1.02:0.98;
-        let tone=(0.135+0.32*light+0.21*edge+0.028*grit)*fold;
-        if(lip)tone=(0.205+0.3*light+0.04*grit)*Math.exp(-roll*6.4)+0.012;
-        emit(c,s,base*wave[3*j+2]*(1+0.006*grit),d,tone,1);
+        const fold=ledge===1?0.78:ledge===2?1.02:0.94;
+        const striation=0.012*Math.sin(k*2.9+4*c+3*s);
+        let tone=(0.105+0.36*light+0.12*edge+0.036*grit+striation)*fold;
+        if(lip)tone=(0.19+0.28*light+0.035*grit)*Math.exp(-roll*7.4)+0.009;
+        const plate=lip?1:1+0.012*Math.sin(7*c+8*s+k*0.36);
+        emit(c,s,base*wave[3*j+2]*plate*(1+0.011*grit),d,tone,1);
       }
     }
     for(let i=0;i<hairs;i++){
-      const a=i*2.39996323+0.012*Math.sin(i*7.6), inner=i%2;
-      const r=radius*(0.9-0.115*inner);
-      const d=-0.006-inner*0.019;
-      const length=0.39+0.18*Math.sin(47.38*i)+0.09*Math.cos(17*i);
-      const v=(0.47+0.12*Math.cos(a)+0.11*Math.cos(73*i))*(1-inner*0.38);
+      const a=i*2.39996323+0.014*Math.sin(i*7.6), inner=i%3;
+      const r=radius*(0.93-0.105*inner);
+      const d=-0.005-inner*0.014;
+      const length=0.32+0.19*Math.sin(47.38*i)+0.08*Math.cos(17*i);
+      const v=(0.40+0.14*Math.cos(a)+0.12*Math.cos(73*i))*(1-inner*0.23);
       emit(Math.cos(a-0.017),Math.sin(a-0.017),r,d,v,1.04);
       emit(Math.cos(a+0.017),Math.sin(a+0.017),r,d,v,1.04);
-      emit(Math.cos(a+0.045),Math.sin(a+0.045),r*(1-length*open),d-0.026,v*0.52,1);
+      emit(Math.cos(a+0.028),Math.sin(a+0.028),r*(1-length*open),d-0.024,v*0.43,1);
     }
     return packed;
   }
@@ -245,7 +247,7 @@ fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
   let p=vec2f(dot(q,hullAxis),dot(q,vec2f(-hullAxis.y,hullAxis.x)));
   let aa=0.65/(u.a.y*u.fr.w);
   let shoulder=max(abs(p.x)-0.75,0.0);
-  let radius=0.129-0.012*p.x*p.x-0.027*smoothstep(0.74,1.0,abs(p.x));
+  let radius=0.155-0.015*p.x*p.x-0.031*smoothstep(0.74,1.0,abs(p.x));
   let dist=length(vec2f(max(abs(p.x)-0.958,0.0)*1.85,p.y))-radius;
   let aft=length(vec2f(max(-p.x-0.81,0.0)*0.59,p.y))-radius;
   let mask=1.0-smoothstep(-aa,aa,max(dist,aft));
@@ -254,18 +256,22 @@ fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
   let z=sqrt(max(0.0,1.0-v*v));
   let axis=p.x-0.052*z;
   let ring=min(abs(abs(axis+0.47)-0.067),min(abs(axis+0.47),abs(abs(axis-0.45)-0.038)));
-  let band=1.0-smoothstep(0.003,0.008+aa,ring);
-  let key=pow(max(0.0,0.51*z-0.85*v),3.0);
+  let band=1.0-smoothstep(0.002,0.007+aa,ring);
+  let ribs=(1.0-smoothstep(0.006,0.012+aa,abs(fract((axis+0.7)*8.0)-0.5)/8.0))*
+    (1.0-smoothstep(0.50,0.77,abs(axis)));
+  let key=pow(max(0.0,0.51*z-0.85*v+0.12*L.x*p.x),3.0);
   let rim=pow(max(0.0,-v),9.0);
   let light=mix(vec3f(0.49,0.61,0.83),vec3f(0.98,0.85,0.70),day);
   let metal=0.93+0.14*noise(vec2f(axis*98.0,v*3.0));
   var col=(vec3f(0.038,0.036,0.041)+sky*0.038+light*(0.17*key+0.28*rim)+sunC*rim*0.24)*metal;
   col*=1.0-shoulder*1.5;
-  col+=light*band*(0.20+0.21*z+0.14*key);
+  col+=light*band*(0.085+0.12*z+0.07*key);
+  col*=1.0-ribs*0.12;
   let mouth=length(vec2f((p.x-portStation)*2.12,p.y));
-  let aperture=1.0-smoothstep(0.073-aa,0.073+aa,mouth);
-  col=mix(col,vec3f(0.009)+light*0.05*smoothstep(0.04,0.078,mouth),aperture);
-  col+=light*(0.13+0.16*max(0.0,v))*(1.0-smoothstep(0.002,aa+0.006,abs(mouth-0.078)));
+  let aperture=1.0-smoothstep(0.093-aa,0.093+aa,mouth);
+  col=mix(col,vec3f(0.006)+light*0.028*smoothstep(0.034,0.093,mouth),aperture);
+  col+=light*(0.08+0.11*max(0.0,v))*(1.0-smoothstep(0.002,aa+0.006,abs(mouth-0.099)));
+  col*=1.0-0.16*(1.0-smoothstep(0.002,0.008+aa,abs(mouth-0.111)));
   return vec4f(col*mask,mask);
 }
 
@@ -302,12 +308,13 @@ fn skyAt(y: f32, hz: f32) -> vec3f {
 fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec2f, rough: f32) -> vec3f {
   let slope = (hr - hl) / (2.0 * e);
   let n = normalize(vec2f(slope, -1.0));
-  let L = normalize(vec2f(sunP.x - X, (sunP.y - h) * 1.4));
+  let solarSide=clamp((u.b.x-0.5)*2.0,-1.0,1.0);
+  let L = normalize(vec2f(solarSide*0.72, -0.44-0.56*smoothstep(0.0,45.0,u.c.y)));
   let lit = clamp(dot(n, L), 0.0, 1.0);
   let day = smoothstep(-6.0, 12.0, u.c.y);
   let night = 1.0 - smoothstep(-9.0, -1.0, u.c.y);
-  let shade = mix(col * 0.48, u.top.rgb * 0.8, 0.16);
-  let light = col * 1.24 + u.sun.rgb * 0.05 * day;
+  let shade = mix(col * 0.57, u.top.rgb * 0.72, 0.15);
+  let light = col * 1.13 + u.sun.rgb * 0.045 * day;
   var c = mix(shade, light, pow(lit, 0.8));
   c = mix(c, col * 0.9, night * 0.75);
   // moonlight picks out the faces turned toward the moon
@@ -315,15 +322,16 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   c += vec3f(0.07, 0.09, 0.14) * clamp(dot(n, Lm), 0.0, 1.0) * u.mn.w * abs(u.mn.z) * night;
   // Fine ripples compress along the slip face. Leeward sand receives bounced sky light.
   let fold = fbm(vec2f(X*3.0,y*9.0));
-  let ridge = X*174.0+(y-h)*82.0+fold*11.0;
-  let grain = sin(ridge)+0.36*sin(2.0*ridge+fold);
-  c *= 1.0 + rough*(0.055*grain+0.13*(fold-0.5));
-  c *= 1.0 - 0.28*day*smoothstep(0.03,0.32,slope*sign(X-sunP.x));
+  let ridge = X*118.0+(y-h)*136.0+fold*26.0;
+  let grain = sin(ridge)+0.24*sin(2.0*ridge+fold);
+  let near=smoothstep(0.0,0.16,y-h);
+  c *= 1.0 + rough*(0.023*grain*(0.45+0.55*near)+0.16*(fold-0.5));
+  c *= 1.0 - 0.18*day*smoothstep(0.03,0.40,-slope*solarSide);
   c += u.hor.rgb * rough * 0.055 * (1.0-lit);
   let shadeX = u.fr.x*u.a.x/u.a.y+(u.fr.x-u.b.x)*0.6;
   c *= 1.0-0.29*day*u.fr.z*(1.0-smoothstep(0.2,0.54,abs(X-shadeX+0.5*(y-h))));
-  let rim = exp(-max(y - h, 0.0) * 95.0) * u.b.w * (1.0 - day * 0.55) * (0.35 + 0.65 * lit);
-  return c + u.sun.rgb * rim * 0.5;
+  let rim = exp(-max(y-h,0.0)*105.0)*u.b.w*(1.0-day*0.62)*(0.35+0.65*lit);
+  return c + u.sun.rgb * rim * 0.22;
 }
 
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -378,16 +386,18 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       c=mix(c,u.top.rgb,(1.0-smoothstep(r*0.92,r*0.96,dist))*vis*smoothstep(0.0,3.0,min(transit,25.0-transit)));
     }
   }
-  // Two continuous, softly filtered ridgelines recede into the haze.
-  if (abs(y-hz)<0.16) {
-    let farX = X + ptr*0.004;
-    let distant = hz - 0.018 - 0.073*fbm(vec2f(farX*2.2,6.7));
-    let foothill = hz + 0.028 - 0.087*fbm(vec2f(farX*3.1+2.0,2.4));
-    let blur = max(1.4/res.y,0.002);
-    let haze = mix(u.hor.rgb,u.d1.rgb,0.29);
-    c = mix(c,haze,0.59*smoothstep(distant-blur*2.0,distant+blur*2.0,y));
-    c = mix(c,mix(haze,u.d1.rgb,0.33),0.76*smoothstep(foothill-blur,foothill+blur,y));
-  }
+  // Atmospheric perspective is continuous (no rectangular horizon band).
+  // All distant silhouettes melt into the SAME horizon scattering colour.
+  let farX = X + ptr*0.004;
+  let distant=hz-0.025-0.056*fbm(vec2f(farX*1.48+0.8,6.7))
+    -0.014*crest(farX*0.85+0.33);
+  let foothill=hz+0.021-0.088*fbm(vec2f(farX*1.9+2.0,2.4))
+    -0.012*crest(farX*1.14+0.11);
+  let blur=max(1.5/res.y,0.0035);
+  let haze=mix(u.hor.rgb,u.d1.rgb,0.18);
+  let solarHaze=u.sun.rgb*exp(-d*4.2)*0.10*u.b.w;
+  c=mix(c,haze+solarHaze,0.44*smoothstep(distant-blur*2.8,distant+blur*2.8,y));
+  c=mix(c,mix(haze,u.d1.rgb,0.28)+solarHaze,0.65*smoothstep(foothill-blur*1.8,foothill+blur*1.8,y));
   // Analytic hull and axial launch port.
   // It is so high that it still catches the sun for a while after the ground has gone dark.
   if (u.fr.z > 0.001) {
@@ -434,7 +444,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
         let bend=vec2f(0.0006+0.0018*lane,0.006+0.0009*lane);
         let pos=port+hullAxis*run+bend*turn*turn;
         let delta=fq-pos;
-        let span=max(px*2.1,0.031+0.011*smoothstep(0.0,4.0,age));
+        let span=max(px*1.65,0.024+0.007*smoothstep(0.0,4.0,age));
         if(dot(delta,delta)>6.0*span*span){continue;}
         let heading=normalize(hullAxis*(0.1302*exp(-0.31*age))+2.0*bend*turn);
         let local=vec2f(dot(delta,heading),dot(delta,vec2f(-heading.y,heading.x)))/span;
@@ -446,7 +456,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
         let shell=mix(vec3f(0.035,0.038,0.048),vec3f(0.42,0.40,0.36),smoothstep(-0.1,0.48,-local.y));
         c=mix(c,shell,cover*visible);
         let jet=local+vec2f(0.85,0.0);
-        c+=vec3f(1.0,0.68,0.36)*visible*exp(-dot(jet,jet)*7.5)*smoothstep(0.22,0.65,age);
+        c+=vec3f(1.0,0.68,0.36)*visible*exp(-dot(jet,jet)*10.5)*smoothstep(0.22,0.65,age)*(0.22+0.35*nt);
       }
     }
   }
@@ -461,17 +471,18 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let b3 = hz + 0.31 - scr * 0.12;
   let h1 = dune(X + o1, b1, 0.065, 0.9, 1.0);
   var ground = 0.0;
-  if (y > h1) {
-    ground = 1.0;
+  let edgeAA=max(0.9/res.y,0.0011);
+  if (y > h1-edgeAA*2.5) {
+    ground = smoothstep(h1-edgeAA*2.5,h1+edgeAA*2.5,y);
     let lc = layer(u.d1.rgb, X, y, h1, dune(X + o1 - e, b1, 0.065, 0.9, 1.0), dune(X + o1 + e, b1, 0.065, 0.9, 1.0), e, sunP, 0.2);
-    c = mix(lc, u.hor.rgb, 0.32);
+    c = mix(c,mix(lc,u.hor.rgb+solarHaze,0.48),ground);
   }
   let h2 = dune(X + o2, b2, 0.11, 0.6, 7.0) - wake(X, t);
-  if (y > h2) {
+  if (y > h2-edgeAA) {
     // the swell only shapes the light near the crest it lifts, not the whole slope below it
-    let wf = exp(-(y - h2) * 70.0);
+    let wf = exp(-max(y-h2,0.0)*70.0);
     let lc = layer(u.d2.rgb, X, y, h2, dune(X + o2 - e, b2, 0.11, 0.6, 7.0) - wake(X - e, t) * wf - wake(X, t) * (1.0 - wf), dune(X + o2 + e, b2, 0.11, 0.6, 7.0) - wake(X + e, t) * wf - wake(X, t) * (1.0 - wf), e, sunP, 0.5);
-    c = mix(lc, u.hor.rgb, 0.12);
+    c = mix(c,mix(lc,u.hor.rgb,0.16),smoothstep(h2-edgeAA,h2+edgeAA,y));
   }
 
   // An escaping rider leaves only the sub-surface wake visible.
@@ -508,7 +519,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     }
     // Turbulence runs along the track even after the leading edge has submerged.
     let age=u.rd.w;
-    if(age > -2.0 && age < 11.0 && abs(y-line)<0.28){
+    if(age > -2.0 && age < 11.0 && abs(y-line)<0.30){
       let down=(u.wm.x-X)*u.wm.z;
       let height=line-y;
       let wind=fbm(vec2f(17.0*X-t*0.41,23.0*y+t*0.8));
@@ -516,15 +527,16 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let pulse=smoothstep(-2.0,0.3,age)*(1.0-smoothstep(6.1,11.0,age));
       let width=0.09+0.075*wind+0.09*smoothstep(2.0,8.0,age);
       let mound=vec2f((down-0.08)/width,(height-0.032)/(0.053+0.087*wind));
-      let dust=exp(-dot(mound,mound))*smoothstep(0.15,0.83,wind*0.65+billow*0.62);
-      let shade=exp(-abs(height+0.012)*42.0-abs(down-0.14)*5.3);
+      let dust=exp(-dot(mound,mound)*1.35)*smoothstep(0.24,0.83,wind*0.65+billow*0.62)*(1.0-smoothstep(0.22,0.30,abs(height)));
+      let shade=exp(-abs(height+0.012)*42.0-abs(down-0.14)*5.3)*(1.0-smoothstep(0.22,0.30,abs(height)));
       c*=1.0-0.52*shade*u.wm.w;
-      c=mix(c,mix(sandC,u.sun.rgb,0.16*day*wind),min(0.92,1.6*dust*pulse));
+      c=mix(c,mix(sandC,u.sun.rgb,0.12*day*wind),min(0.52,0.95*dust*pulse));
     }
   }
   let h3 = dune(X + o3, b3, 0.15, 0.42, 13.0);
-  if (y > h3) {
-    c = layer(u.d3.rgb, X, y, h3, dune(X + o3 - e, b3, 0.15, 0.42, 13.0), dune(X + o3 + e, b3, 0.15, 0.42, 13.0), e, sunP, 1.0);
+  if (y > h3-edgeAA) {
+    let lc=layer(u.d3.rgb, X, y, h3, dune(X + o3 - e, b3, 0.15, 0.42, 13.0), dune(X + o3 + e, b3, 0.15, 0.42, 13.0), e, sunP, 0.85);
+    c=mix(c,lc,smoothstep(h3-edgeAA,h3+edgeAA,y));
   }
 
   // night patrol: two small craft search low over the dunes, one over each half. Each searchlight is a dusty shaft through the air
@@ -596,8 +608,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   c += u.sun.rgb * exp(-d * 3.0) * 0.12 * u.b.w;
   // a long flare along the horizon while the sun is low
   let low = 1.0 - smoothstep(2.0, 14.0, abs(u.c.y));
-  c += u.sun.rgb * exp(-abs(y - sunP.y) * 38.0) * exp(-abs(X - sunP.x) * 1.4) * 0.22 * low * u.b.w;
-  c += (hash(pos.xy + fract(t) * 91.7) - 0.5) * 0.013;
+  c += u.sun.rgb * exp(-abs(y - sunP.y) * 25.0) * exp(-abs(X - sunP.x) * 2.0) * 0.085 * low * u.b.w;
+  c += (hash(pos.xy) - 0.5) * 0.008;
   let v = uv - vec2f(0.5, 0.45);
   c *= 1.0 - dot(v, v) * 0.35;
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
@@ -651,8 +663,8 @@ fn breachOrigin()->f32 {
       case 11u,12u: {let k=f32(i-11u);offset=vec2f(-0.68-0.67*k,-1.5+spring+0.12*sin(t*9.0-k));size=vec3f(0.39,0.075-0.03*k,0.05);rot=0.21*cos(t*9.0-k);paint=vec3f(0.71,0.39,0.2);}
       default: {offset=vec2f(1.28,-0.69+spring);size=vec3f(0.085,0.07,0.14);lamp=1.0;}
     }
-  } else if(i<30u){
-    let fi=f32((i-14u)/8u); let j=(i-14u)%8u;
+  } else if(i<38u){
+    let fi=f32((i-14u)/12u); let j=(i-14u)%12u;
     let pp=t*(0.07-0.015*fi)+1.0+2.3*fi;
     let yaw=2.0*smoothstep(-0.10,0.10,cos(pp))-1.0;
     dir=1.0;
@@ -660,27 +672,28 @@ fn breachOrigin()->f32 {
     bank=sin(pp)*0.042+alert*0.015; opacity=u.ex.x;
 
 
-    if(j<4u){
+    if(j<8u){
       let s=select(-1.0,1.0,j%2u==0u);
       // Rotate each blade around its inboard end, fixed to the fuselage.
       let pair=f32(j/2u);
-      let phase=t*11.2+fi*1.7-pair*0.28;
-      let lift=0.19+0.078*sin(phase)+0.004*sin(2.0*phase);
-      let hinge=vec2f(0.12-pair*0.74+s*0.16,-0.50);
-      size=vec3f(1.33-pair*0.13,0.058,0.12);
+      let phase=t*10.8+fi*1.7-pair*0.34;
+      let lift=0.13+pair*0.07+0.072*sin(phase);
+      let hinge=vec2f(0.43-pair*0.42+s*0.08,-0.43+pair*0.022);
+      size=vec3f(1.45-pair*0.13,0.045,0.075);
       rot=-s*lift;
       offset=hinge+s*size.x*vec2f(cos(rot),sin(rot));
-      opacity*=0.72;
-      paint=vec3f(0.46,0.51,0.59);
-    } else if(j==4u){size=vec3f(1.54,0.31,0.4);offset.y=-0.29;}
-    else if(j==5u){size=vec3f(0.55,0.27,0.39);offset=vec2f(0.63,-0.62);paint=vec3f(0.34,0.54,0.62);}
-    else if(j==6u){size=vec3f(0.9,0.1,0.11);offset=vec2f(-1.6,-0.61);rot=0.29;}
+      point.y*=mix(1.0,0.25,smoothstep(-0.5,1.0,point.x*s));
+      opacity*=0.74;
+      paint=vec3f(0.28,0.32,0.38);
+    } else if(j==8u){size=vec3f(1.46,0.23,0.32);offset.y=-0.29;paint=vec3f(0.24,0.25,0.26);}
+    else if(j==9u){size=vec3f(0.49,0.22,0.28);offset=vec2f(0.91,-0.34);paint=vec3f(0.25,0.36,0.39);}
+    else if(j==10u){size=vec3f(0.77,0.075,0.09);offset=vec2f(-1.5,-0.42);rot=0.18;}
     else {size=vec3f(0.12);lamp=1.0;depth=0.35;}
-    if(j>=4u){
+    if(j>=8u){
       offset.x*=yaw;
       size.x*=mix(0.46,1.0,abs(yaw));
       rot*=yaw;
-      if(j<=5u){
+      if(j<=9u){
         // Rounded cabin and canopy, 12 longitude by 6 latitude cells.
         let lon=(f32(face%12u)+0.5+0.5*p.x)*0.52359878;
         let lat=(f32(face/12u)-2.5+0.5*p.y)*0.52359878;
@@ -709,7 +722,8 @@ fn breachOrigin()->f32 {
   let xy=anchor+unit*vec2f(dir*(local.x*cos(bank)-local.y*sin(bank))+part.z*0.2,local.y*cos(bank)+local.x*sin(bank)-part.z*0.17);
   let day=smoothstep(-9.0,9.0,u.c.y);
   let light=normalize(vec3f(u.b.x*aspect-anchor.x,-0.6,0.32));
-  let diffuse=max(0.0,dot(norm,light));
+  let litNormal=normalize(vec3f(cos(rot)*norm.x-sin(rot)*norm.y,sin(rot)*norm.x+cos(rot)*norm.y,norm.z));
+  let diffuse=max(0.0,dot(litNormal,light));
   var color=paint*(0.19+0.29*day+0.51*diffuse)+u.hor.rgb*0.09;
   color=mix(color,vec3f(1,0.83,0.54),lamp);
   if(i<14u){
@@ -745,11 +759,11 @@ fn breachOrigin()->f32 {
   let v=uv.y+0.08*sin(uv.y*3.14159)*(warp-0.5);
   let y=select(mix(crest2,crest3,v),mix(crest3,1.0,v),nearPlane);
   let relief=0.028*warp+0.005*sin(48.0*x+v*6.0);
-  let light=0.54+0.52*warp+0.16*cos(48.0*x+v*6.0)*sign(u.b.x-uv.x);
+  let light=0.77+0.28*warp+0.07*cos(48.0*x+v*6.0)*clamp((u.b.x-0.5)*2.0,-1.0,1.0);
   let tint=select(u.d2.rgb,u.d3.rgb,nearPlane)*light;
   var vert:Vertex;
   vert.pos=vec4f(uv.x*2.0-1.0,1.0-y*2.0,select(0.94,0.92,nearPlane)-relief,1.0);
-  vert.tint=vec4f(tint,select(0.13,0.24,nearPlane)*smoothstep(-6.0,5.0,u.c.y)*(1.0-0.32*u.env.x));
+  vert.tint=vec4f(tint,select(0.035,0.06,nearPlane)*smoothstep(0.0,0.20,uv.y)*smoothstep(-6.0,5.0,u.c.y)*(1.0-0.32*u.env.x));
   vert.bary=vec3f(0);vert.bary[vid%3u]=1;
   return vert;
 }
@@ -787,12 +801,97 @@ struct SurfaceVertex {
   let grain=hash(v.pos.xy)-0.5;
   let boundary=height+(wind-0.5)*0.014;
   if(boundary<0.0){discard;}
-  let mist=exp(-height*14.0)*(0.42+0.64*wind);
-  let trickle=smoothstep(0.61,0.95,stream)*exp(-height*8.0)*0.58;
+  let mist=exp(-height*24.0)*(0.25+0.52*wind);
+  let trickle=smoothstep(0.59,0.94,stream)*exp(-height*11.0)*0.39;
   let sand=mix(u.d1.rgb,u.hor.rgb,0.53);
-  var shaded=mix(v.albedo+grain*0.014,sand,clamp(mist+trickle,0.0,0.93));
+  let weather=noise(vec2f(x*310.0,y*233.0));
+  var shaded=mix(v.albedo*(0.92+0.16*weather)+grain*0.007,sand,clamp(mist+trickle,0.0,0.87));
   if(u.env.y>0.5){shaded+=vec3f(0.32,0.22,0.1)*step(0.94,fract(height*70.0));}
   return vec4f(shaded,smoothstep(0.0,0.014,boundary));
+}
+
+
+// A ballistic sheet of displaced sand: two contact bursts and a continuous
+// cascade shed from the curved body. Each grain's seed and birth are stable.
+// No per-frame buffers/allocations, compute dispatch, or fullscreen particle loop.
+struct SandVertex {
+  @builtin(position) pos:vec4f,
+  @location(0) uv:vec2f,
+  @location(1) world:vec2f,
+  @location(2) tint:vec4f,
+  @location(3) kind:f32,
+}
+fn glide(a:f32,b:f32,x:f32)->f32{
+  let f=clamp((x-a)/(b-a),0.0,1.0);
+  return f*f*f*(10.0+f*(6.0*f-15.0));
+}
+fn sandSpine(age:f32,lag:f32)->vec2f{
+  let t=age-lag;
+  let climb=glide(-2.2,3.15,t);
+  let dive=glide(2.75,6.6,t);
+  let burial=glide(2.7,7.35,age);
+  let x=u.env.w*(t-1.2+0.38*smoothstep(2.2,5.8,t));
+  let y=-0.124+(0.305*climb-0.078*dive)*(1.0-0.94*burial)-0.033*smoothstep(0.6,2.8,lag)*climb;
+  return vec2f(u.ex.w+u.wm.z*u.ex.z*x,breachOrigin()-u.ex.z*y);
+}
+@vertex fn sandSplash(@builtin(vertex_index) v:u32,@builtin(instance_index) id:u32)->SandVertex{
+  let quad=array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,1),vec2f(1,-1),vec2f(1,1));
+  let q=quad[v%6u];
+  let scale=u.ex.z;
+  let seed=f32(id);
+  let h=hash(vec2f(seed,1.74));
+  let r=hash(vec2f(seed,8.19));
+  let k=hash(vec2f(seed,9.81));
+  let j=hash(vec2f(seed,14.27));
+  let group=id/96u;
+  let dust=j>0.72;
+  let birth=select(select(-0.92+h*1.7,4.15+h*1.9,group==1u),0.3+h*4.6,group==2u);
+  let age=u.rd.w-birth;
+  let tau=max(age,0.0);
+  let lifetime=select(0.75+1.08*k,1.7+1.15*k,dust);
+  if(age<=0.0 || age>=lifetime){
+    var inactive:SandVertex;
+    inactive.pos=vec4f(2.0,2.0,0.0,1.0);
+    inactive.uv=vec2f(0.0);inactive.world=vec2f(0.0);
+    inactive.tint=vec4f(0.0);inactive.kind=0.0;
+    return inactive;
+  }
+  let fade=smoothstep(0.0,0.11,age)*(1.0-smoothstep(lifetime*0.55,lifetime,age));
+  let lag=select(0.0,0.15+1.22*r,group==2u);
+  let source=sandSpine(birth,lag);
+  let side=2.0*step(0.5,r)-1.0;
+  let rootX=source.x+side*scale*(0.036+0.042*k);
+  let rootY=select(ridgeAt(rootX)+0.003,min(ridgeAt(rootX)+0.002,source.y+scale*0.045),group==2u);
+  let launchSpeed=select(0.073+0.14*r,0.047+0.065*r,group==2u);
+  let vx=side*launchSpeed+u.wm.z*select(0.026,0.07,group==1u);
+  let vy=select(0.13+0.22*k,0.01+0.045*k,group==2u);
+  let gravity=select(0.31,0.17,dust);
+  let drift=select(0.0,0.018,dust)*(u.env.x+0.4);
+  let center=vec2f(rootX+scale*(vx*tau+drift*tau*tau),rootY-scale*(vy*tau-0.5*gravity*tau*tau));
+  let speed=vec2f(vx+2.0*drift*tau,-vy+gravity*tau);
+  let heading=normalize(speed+vec2f(0.00001,0.0));
+  let perpendicular=vec2f(-heading.y,heading.x);
+  let radius=max(0.58/u.a.y,scale*(0.0012+0.0032*k));
+  let tuft=scale*(0.012+0.024*k)*(1.0+0.29*tau);
+  let size=select(vec2f(radius*(1.35+0.48*length(speed)),radius*0.7),vec2f(tuft,tuft*0.55),dust);
+  let xy=center+heading*q.x*size.x+perpendicular*q.y*size.y;
+  // Some grains behind the animal disappear against the shared depth buffer,
+  // near-side sheets pass in front; descending grains fade at the dune face.
+  let depth=select(0.12,0.63,r<0.30);
+  let day=smoothstep(-7.0,12.0,u.c.y);
+  let lit=mix(u.d2.rgb,u.hor.rgb,0.29+0.27*k)+u.sun.rgb*day*0.10;
+  let alpha=fade*u.wm.y*select(0.67,0.115,dust)*select(1.0,0.68,group==2u);
+  var out:SandVertex;
+  out.pos=vec4f(2.0*xy.x*u.a.y/u.a.x-1.0,1.0-2.0*xy.y,depth,1.0);
+  out.uv=q;out.world=xy;out.tint=vec4f(lit,alpha);out.kind=select(0.0,1.0,dust);
+  return out;
+}
+@fragment fn sandMaterial(inV:SandVertex)->@location(0) vec4f{
+  let onRidge=1.0-smoothstep(0.001,0.025*u.ex.z,inV.world.y-ridgeAt(inV.world.x));
+  let shape=exp(-dot(inV.uv,inV.uv)*3.7)*(1.0-smoothstep(0.75,1.0,length(inV.uv)));
+  let grit=0.52+0.48*noise(inV.world*vec2f(135.0,117.0)+u.a.z*0.23);
+  let alpha=inV.tint.a*shape*onRidge*mix(1.0,grit,inV.kind);
+  return vec4f(inV.tint.rgb,alpha);
 }
 
 `;
@@ -825,24 +924,26 @@ struct SurfaceVertex {
   } catch (e) { console.warn("Fintlock desert pipeline:", e); return; }
   var ubuf = device.createBuffer({ size: U.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   var bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
-  const makePipeline = (vertex,fragment,buffers=[])=>device.createRenderPipelineAsync({
+  const makePipeline = (vertex,fragment,buffers=[],depthWrite=true)=>device.createRenderPipelineAsync({
     layout:'auto', vertex:{module,entryPoint:vertex,buffers},
     fragment:{module,entryPoint:fragment,targets:[{format,blend:{
       color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
       alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}
-    }}]}, depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less-equal'}
+    }}]}, depthStencil:{format:'depth24plus',depthWriteEnabled:depthWrite,depthCompare:'less-equal'}
   });
-  let models,terrain,animal;
+  let models,terrain,animal,splash;
   try {
-    [terrain, models, animal] = await Promise.all([
+    [terrain, models, animal, splash] = await Promise.all([
       makePipeline("terrain", "slopes"),
       makePipeline("model", "material"),
       makePipeline("burrower","cutbank",[{arrayStride:24,attributes:[
         {shaderLocation:0,offset:0,format:"float32x3"},
         {shaderLocation:1,offset:12,format:"float32x3"}
-      ]}])
+      ]}]),
+      makePipeline("sandSplash","sandMaterial",[],false)
     ]);
   } catch(error){console.warn('Scene geometry unavailable',error);return;}
+  const splashBind=device.createBindGroup({layout:splash.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   const skinBind=device.createBindGroup({layout:animal.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   const surface=device.createBuffer({size:packed.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
   const topology=device.createBuffer({size:indices.byteLength,usage:GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST});
@@ -903,10 +1004,15 @@ struct SurfaceVertex {
       }
       geometry.setPipeline(models);geometry.setBindGroup(0,parts);
       if(U[61]>0) geometry.draw(36,14);
-      if(U[52]>0) for(const base of [14,22]){
-        geometry.draw(36,4,0,base);
-        geometry.draw(432,2,0,base+4);
-        geometry.draw(36,2,0,base+6);
+      if(U[52]>0) for(const base of [14,26]){
+        geometry.draw(36,8,0,base);
+        geometry.draw(432,2,0,base+8);
+        geometry.draw(36,2,0,base+10);
+      }
+      if(U[63]>-1.0 && U[63]<9.3 && U[57]>0.001){
+        geometry.setPipeline(splash);
+        geometry.setBindGroup(0,splashBind);
+        geometry.draw(6,288);
       }
 
       geometry.end();
@@ -969,5 +1075,6 @@ struct SurfaceVertex {
     window.dispatchEvent(new CustomEvent("fl:engine", { detail: "CSS" }));
   });
 })();
+
 
 
