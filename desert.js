@@ -62,7 +62,14 @@
     const scale=u[54], age=u[63], stride=u[67], dir=u[58];
     const sunSide=Math.max(-1,Math.min(1,(u[4]-0.5)*2))*dir;
     const day=ease(-8,12,u[9]), open=ease(-0.55,2.0,age)*(1-ease(4.05,5.8,age));
-    const bite=ease(1.87,2.54,age)*(1-ease(2.63,3.28,age));
+    // Fold the lip over the last wheel, then ease partway open on the descent.
+    // Propagate a smaller contraction toward the neck after the rim moves.
+    const bite=ease(2.00,2.61,age)*(1-0.68*ease(2.74,3.68,age));
+    const gulp=ease(2.27,2.91,age)*(1-ease(2.95,3.83,age));
+    function aperture(c,s){
+      // Slightly stronger draw from above and below than from the sides.
+      return 1-bite*(0.31+0.16*c*c+0.036*s*(3-4*s*s));
+    }
     const radius=0.083+0.013*open;
     let cursor=0;
     // The final rings turn inward along the head tangent. They share its
@@ -92,9 +99,12 @@
       const ledge=(k%3+3)%3;
       const roll=Math.min(1,Math.max(0,-k)/9);
       const lip=k<=0;
-      const base=lip ? radius*(1-0.15*bite)*(1-Math.pow(roll,1.65)) :
+      const collar=1-ease(0,0.52,lag);
+      const hollow=1-Math.pow(roll,1.65);
+      const base=lip ? radius*hollow :
         radius*(1+0.16*ease(0.1,1.8,lag)+0.026*Math.sin(lag*3.4)-0.023*(ledge===1?1:0));
       const d=lip ? -0.115*roll*roll+0.009*Math.sin(roll*6.28) : 0;
+      const swallow=gulp*0.034*Math.exp(-((lag-0.24-0.82*ease(2.3,3.75,age))**2)/0.055);
       for(let j=0;j<=steps;j++){
         const c=wave[3*j],s=wave[3*j+1];
         const grit=roughness[i*(steps+1)+j];
@@ -104,17 +114,21 @@
         const fold=ledge===1?0.78:ledge===2?1.02:0.94;
         const striation=0.012*Math.sin(k*2.9+4*c+3*s);
         let tone=(0.105+0.36*light+0.12*edge+0.036*grit+striation)*fold;
-        if(lip)tone=(0.19+0.28*light+0.035*grit)*Math.exp(-roll*7.4)+0.009;
+        // Give the bevel some reflected light while the inner wall darkens.
+        const gather=1-aperture(c,s);
+        if(lip)tone=(0.21+0.31*light+0.035*grit)*Math.exp(-roll*(7.4+2*bite))+0.009;
+        else tone*=1+collar*(0.11*light-0.15*gather);
+        const squeeze=lip ? 1-gather : 1-gather*collar+swallow;
         const plate=lip?1:1+0.012*Math.sin(7*c+8*s+k*0.36);
-        emit(c,s,base*wave[3*j+2]*plate*(1+0.011*grit),d,tone,1);
+        emit(c,s,base*squeeze*wave[3*j+2]*plate*(1+0.011*grit),d,tone,1);
       }
     }
     for(let i=0;i<hairs;i++){
       const a=i*2.39996323+0.014*Math.sin(i*7.6), inner=i%3;
-      const r=radius*(1-0.15*bite)*(0.93-0.105*inner);
+      const r=radius*aperture(Math.cos(a),Math.sin(a))*(0.93-0.105*inner);
       const d=-0.005-inner*0.014;
       const length=0.32+0.19*Math.sin(47.38*i)+0.08*Math.cos(17*i);
-      const v=(0.40+0.14*Math.cos(a)+0.12*Math.cos(73*i))*(1-inner*0.23);
+      const v=(0.40+0.14*Math.cos(a)+0.12*Math.cos(73*i))*(1-inner*0.23)*(1-0.17*bite);
       emit(Math.cos(a-0.017),Math.sin(a-0.017),r,d,v,1.04);
       emit(Math.cos(a+0.017),Math.sin(a+0.017),r,d,v,1.04);
       emit(Math.cos(a+0.028),Math.sin(a+0.028),r*(1-length*open-0.17*bite),d-0.024,v*0.43,1);
@@ -458,7 +472,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let r = u.b.z;
   let vis = smoothstep(-3.5, -0.8, u.c.y);
   c += u.sun.rgb * (exp(-d * 5.5) * 0.55 + exp(-d * 1.8) * 0.18) * u.b.w;
-  c = mix(c, u.sun.rgb, smoothstep(r, r - 0.0045, d) * vis);
+  let solarEdge=max(0.8/res.y,0.001);
+  c = mix(c, u.sun.rgb, (1.0-smoothstep(r-solarEdge,r+solarEdge,d))*vis);
   let g = floor(vec2f(X, y) * 95.0);
   let sp = fract(vec2f(X, y) * 95.0) - vec2f(hash(g + 1.3), hash(g + 7.1));
   let star = step(0.985, hash(g)) * smoothstep(0.09, 0.0, length(sp)) * (0.6 + 0.4 * sin(t * 2.0 + hash(g) * 60.0));
@@ -492,18 +507,22 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       c=mix(c,u.top.rgb,(1.0-smoothstep(r*0.92,r*0.96,dist))*vis*smoothstep(0.0,3.0,min(transit,25.0-transit)));
     }
   }
-  // Atmospheric perspective is continuous (no rectangular horizon band).
-  // All distant silhouettes melt into the SAME horizon scattering colour.
+  // Blend haze into the material, never the celestial disc into the sand.
+  // Only the narrow antialiasing band above each crest can sample the sky.
   let farX = X + ptr*0.004;
   let distant=hz-0.025-0.056*fbm(vec2f(farX*1.48+0.8,6.7))
     -0.014*crest(farX*0.85+0.33);
   let foothill=hz+0.021-0.088*fbm(vec2f(farX*1.9+2.0,2.4))
     -0.012*crest(farX*1.14+0.11);
-  let blur=max(1.5/res.y,0.0035);
+  let edgeAA=1.35/res.y;
+  let farCover=smoothstep(distant-edgeAA,distant,y);
+  let hillCover=smoothstep(foothill-edgeAA,foothill,y);
+  let solarHaze=u.sun.rgb*exp(-abs(X-sunP.x)*3.6)*0.105*u.b.w;
   let haze=mix(u.hor.rgb,u.d1.rgb,0.18);
-  let solarHaze=u.sun.rgb*exp(-d*4.2)*0.10*u.b.w;
-  c=mix(c,haze+solarHaze,0.44*smoothstep(distant-blur*2.8,distant+blur*2.8,y));
-  c=mix(c,mix(haze,u.d1.rgb,0.28)+solarHaze,0.65*smoothstep(foothill-blur*1.8,foothill+blur*1.8,y));
+  let farSand=haze+solarHaze+u.hor.rgb*0.024*exp(-max(0.0,y-distant)*88.0);
+  let hillSand=mix(haze,u.d1.rgb,0.24)+solarHaze*0.65;
+  c=mix(c,farSand,farCover);
+  c=mix(c,hillSand,hillCover);
   // Analytic hull and axial launch port.
   // It is so high that it still catches the sun for a while after the ground has gone dark.
   if (u.fr.z > 0.001) {
@@ -577,9 +596,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let b3 = hz + 0.31 - scr * 0.12;
   let h1 = dune(X + o1, b1, 0.065, 0.9, 1.0);
   var ground = 0.0;
-  let edgeAA=max(0.9/res.y,0.0011);
-  if (y > h1-edgeAA*2.5) {
-    ground = smoothstep(h1-edgeAA*2.5,h1+edgeAA*2.5,y);
+  if (y > h1-edgeAA) {
+    ground = smoothstep(h1-edgeAA,h1,y);
     let lc = layer(u.d1.rgb, X, y, h1, dune(X + o1 - e, b1, 0.065, 0.9, 1.0), dune(X + o1 + e, b1, 0.065, 0.9, 1.0), e, sunP, 0.2);
     c = mix(c,mix(lc,u.hor.rgb+solarHaze,0.48),ground);
   }
@@ -588,7 +606,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     // the swell only shapes the light near the crest it lifts, not the whole slope below it
     let wf = exp(-max(y-h2,0.0)*70.0);
     let lc = layer(u.d2.rgb, X, y, h2, dune(X + o2 - e, b2, 0.11, 0.6, 7.0) - wake(X - e, t) * wf - wake(X, t) * (1.0 - wf), dune(X + o2 + e, b2, 0.11, 0.6, 7.0) - wake(X + e, t) * wf - wake(X, t) * (1.0 - wf), e, sunP, 0.5);
-    c = mix(c,mix(lc,u.hor.rgb,0.16),smoothstep(h2-edgeAA,h2+edgeAA,y));
+    c = mix(c,mix(lc,u.hor.rgb,0.16),smoothstep(h2-edgeAA,h2,y));
   }
 
   // An escaping rider leaves only the sub-surface wake visible.
@@ -642,7 +660,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   let h3 = dune(X + o3, b3, 0.15, 0.42, 13.0);
   if (y > h3-edgeAA) {
     let lc=layer(u.d3.rgb, X, y, h3, dune(X + o3 - e, b3, 0.15, 0.42, 13.0), dune(X + o3 + e, b3, 0.15, 0.42, 13.0), e, sunP, 0.85);
-    c=mix(c,lc,smoothstep(h3-edgeAA,h3+edgeAA,y));
+    c=mix(c,lc,smoothstep(h3-edgeAA,h3,y));
   }
 
   // night patrol: two small craft search low over the dunes, one over each half. Each searchlight is a dusty shaft through the air
@@ -711,10 +729,13 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c += u.hor.rgb*0.18*grain*u.env.x;
   }
   c = mix(c, u.hor.rgb, exp(-abs(y - hz) * 16.0) * 0.18);
-  c += u.sun.rgb * exp(-d * 3.0) * 0.12 * u.b.w;
+  // Screen-space bloom and the horizontal flare end at the uppermost ridge.
+  let skyline=min(min(distant,foothill),min(h1,min(h2,h3)));
+  let skyMask=1.0-smoothstep(skyline-0.013,skyline,y);
+  c += u.sun.rgb * exp(-d * 3.0) * 0.12 * u.b.w * skyMask;
   // a long flare along the horizon while the sun is low
   let low = 1.0 - smoothstep(2.0, 14.0, abs(u.c.y));
-  c += u.sun.rgb * exp(-abs(y - sunP.y) * 25.0) * exp(-abs(X - sunP.x) * 2.0) * 0.085 * low * u.b.w;
+  c += u.sun.rgb * exp(-abs(y - sunP.y) * 25.0) * exp(-abs(X - sunP.x) * 2.0) * 0.085 * low * u.b.w * skyMask;
   c += (hash(pos.xy) - 0.5) * 0.008;
   let v = uv - vec2f(0.5, 0.45);
   c *= 1.0 - dot(v, v) * 0.35;
