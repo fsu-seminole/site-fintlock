@@ -39,9 +39,10 @@
   // A reusable triangle strip across the exterior, rolled lip and inner cavity.
   // Lighting and texture are attached to the moving surface, not screen pixels.
   const steps=64, rings=78, hairs=336;
-  const packed=new Float32Array((rings*(steps+1)+hairs*3)*6);
-  const indices=new Uint16Array((rings-1)*steps*6+hairs*3);
-  const roughness=new Float32Array(rings*(steps+1));
+  const skinCount=rings*(steps+1);
+  const packed=new Float32Array((skinCount+hairs*4)*6);
+  const indices=new Uint16Array((rings-1)*steps*6+hairs*6);
+  const roughness=new Float32Array(skinCount);
   const wave=new Float32Array((steps+1)*3);
   for(let j=0;j<=steps;j++){
     const a=2*Math.PI*j/steps;
@@ -57,7 +58,16 @@
     const b=i*(steps+1)+j, a=b-steps-1;
     indices.set([a,b,a+1,b,b+1,a+1],count);count+=6;
   }
-  for(let i=0;i<hairs*3;i++)indices[count++]=rings*(steps+1)+i;
+  // A narrow lit spine with two shaded flanks keeps fine teeth legible in motion.
+  const teeth=new Float32Array(hairs*6);
+  for(let i=0;i<hairs;i++){
+    const b=skinCount+4*i;
+    indices.set([b,b+1,b+3,b+1,b+2,b+3],count);count+=6;
+    const a=i*2.39996323+0.014*Math.sin(i*7.6);
+    teeth.set([Math.cos(a),Math.sin(a),Math.cos(a+0.028),Math.sin(a+0.028),
+      0.34+0.16*Math.sin(47.38*i)+0.066*Math.cos(17*i),
+      (0.40+0.13*Math.cos(a)+0.078*Math.cos(73*i))*(1-i%3*0.23)],6*i);
+  }
   function buildSurface(u){
     const scale=u[54], age=u[63], stride=u[67], dir=u[58];
     const sunSide=Math.max(-1,Math.min(1,(u[4]-0.5)*2))*dir;
@@ -116,22 +126,25 @@
         let tone=(0.105+0.36*light+0.12*edge+0.036*grit+striation)*fold;
         // Give the bevel some reflected light while the inner wall darkens.
         const gather=1-aperture(c,s);
-        if(lip)tone=(0.21+0.31*light+0.035*grit)*Math.exp(-roll*(7.4+2*bite))+0.009;
+        if(lip)tone=(0.21+0.31*light+0.023*grit)*Math.exp(-roll*(6.2+2*bite))+0.009;
         else tone*=1+collar*(0.11*light-0.15*gather);
         const squeeze=lip ? 1-gather : 1-gather*collar+swallow;
         const plate=lip?1:1+0.012*Math.sin(7*c+8*s+k*0.36);
-        emit(c,s,base*squeeze*wave[3*j+2]*plate*(1+0.011*grit),d,tone,1);
+        emit(c,s,base*squeeze*wave[3*j+2]*plate*(1+(0.011-0.007*collar)*grit),d,tone,1);
       }
     }
+    // Resolve the highlight at small sizes without widening the resting jaw.
+    const pixelWidth=1.15/(u[1]*scale);
     for(let i=0;i<hairs;i++){
-      const a=i*2.39996323+0.014*Math.sin(i*7.6), inner=i%3;
-      const r=radius*aperture(Math.cos(a),Math.sin(a))*(0.93-0.105*inner);
-      const d=-0.005-inner*0.014;
-      const length=0.32+0.19*Math.sin(47.38*i)+0.08*Math.cos(17*i);
-      const v=(0.40+0.14*Math.cos(a)+0.12*Math.cos(73*i))*(1-inner*0.23)*(1-0.17*bite);
-      emit(Math.cos(a-0.017),Math.sin(a-0.017),r,d,v,1.04);
-      emit(Math.cos(a+0.017),Math.sin(a+0.017),r,d,v,1.04);
-      emit(Math.cos(a+0.028),Math.sin(a+0.028),r*(1-length*open-0.17*bite),d-0.024,v*0.43,1);
+      const j=6*i,c=teeth[j],s=teeth[j+1],inner=i%3;
+      const r=radius*aperture(c,s)*(0.93-0.105*inner);
+      const d=-0.004-inner*0.014;
+      const width=Math.min(r*0.045,Math.max(r*0.025,pixelWidth));
+      const v=teeth[j+5]*(1.07-0.17*bite);
+      emit(c*r+s*width,s*r-c*width,1,d,v*0.13,1);
+      emit(c,s,r,d+0.0015,v,1.04);
+      emit(c*r-s*width,s*r+c*width,1,d,v*0.13,1);
+      emit(teeth[j+2],teeth[j+3],r*(1-teeth[j+4]*open-0.17*bite),d-0.024,v*0.24,1);
     }
     return packed;
   }
@@ -922,11 +935,12 @@ struct SurfaceVertex {
   let wind=fbm(vec2f(17.0*x-t*0.41,23.0*y+t*0.8));
   let stream=noise(vec2f((x-u.jaw.x*0.42)*194.0/u.ex.z+wind*3.4,y*33.0/u.ex.z-t*4.0));
   let grain=hash(v.pos.xy)-0.5;
-  let boundary=height+(wind-0.5)*0.014;
+  let boundary=height/u.ex.z+(wind-0.5)*0.018+0.006;
   if(boundary<0.0){discard;}
-  let mist=exp(-height*24.0/u.ex.z)*(0.25+0.52*wind);
-  let trickle=smoothstep(0.51,0.95,stream)*exp(-height*12.0/u.ex.z)*0.33;
-  let sand=mix(u.d1.rgb,u.hor.rgb,0.53);
+  // Loose sand catches the light above the darker, packed contact edge.
+  let mist=exp(-boundary*21.0)*(0.17+0.46*wind);
+  let trickle=smoothstep(0.46,0.96,stream)*exp(-boundary*13.0)*0.31;
+  let sand=mix(u.d2.rgb,mix(u.d1.rgb,u.hor.rgb,0.48),smoothstep(0.0,0.036,boundary));
   let weather=noise(vec2f(x*310.0,y*233.0));
   var shaded=mix(v.albedo*(0.92+0.16*weather)+grain*0.007,sand,clamp(mist+trickle,0.0,0.87));
   if(u.env.y>0.5){shaded+=vec3f(0.32,0.22,0.1)*step(0.94,fract(height*70.0));}
