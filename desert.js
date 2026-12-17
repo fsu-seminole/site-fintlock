@@ -132,7 +132,7 @@
         fx = hx + (tau-42)*(m ? 0.0011 : 0.0019); fy = hy - (tau-42)*0.00028;
       }
     }
-    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = Math.min(m ? 0.106 : 0.195, 0.22*w/h) * fs;
+    U[44] = fx; U[45] = fy; U[46] = fa; U[47] = Math.min(m ? 0.123 : 0.220, 0.22*w/h) * fs;
     U[48] = st.moon.x; U[49] = st.moon.y; U[50] = st.moon.k; U[51] = st.moon.vis;
     U[52] = still ? 0 : st.patrol; U[53] = m ? 0.04 : 0.055;
     // Track one vent in the dune. Distances are in viewport heights.
@@ -153,7 +153,7 @@
     const stride = Math.min(0.123, aspect*0.132);
     const extension = strike && active ? ease(-1.0,1.7,age)*(1-ease(4.1,7.1,age)) : 0;
     // Keep the bike opaque until it has passed the back of the cavity.
-    const scale = m ? 0.60 : 1;
+    const scale = m ? 0.45 : 1;
     const pull = strike ? ease(0.72,1.68,age) : 0;
     const head = spine(age,0,stride);
     U[68]=vent+sign*scale*head[0];
@@ -234,71 +234,41 @@ fn bx(p: vec2f, c: vec2f, hs: vec2f) -> f32 {
 // The hauler, as a real solid: a hollow, flattened, tapering tube (an elliptical cone, three times as wide as it
 // is deep, half as big at the far end), hanging level and turned 48 degrees toward us, seen side-on (1 degree below), so
 // its mouth shows as a wide, flat, level ellipse.
-// One sample: where a straight line into the screen at q (the ship's own screen units) meets it, and how that
-// spot is lit. Returns colour and whether anything was hit.
-fn hauler(q: vec2f, L: vec3f, sunC: vec3f, sky: vec3f, day: f32) -> vec4f {
-  let XS = vec3f(0.7428, 0.0261, 0.6690);   // across its width, in screen space (x right, y down, z away from us)
-  let YS = vec3f(0.0194, -0.9997, 0.0175);   // up through its thin axis
-  let ZS = vec3f(0.6693, 0.0000, -0.7430);   // along its length, toward the open mouth
-  let ia = vec2f(1.0 / 0.62, 1.0 / 0.2);
-  let h = 1.45;
-  let k0 = 0.75;
-  let k1 = 0.1724;
-  let ov = vec3f(q, -20.0);
-  let o = vec3f(dot(ov, XS), dot(ov, YS), dot(ov, ZS));
-  let dd = vec3f(XS.z, YS.z, ZS.z);
-  let so = k0 + k1 * o.z;
-  let A = dot(dd.xy * ia, dd.xy * ia) - k1 * k1 * dd.z * dd.z;
-  let B = 2.0 * (dot(o.xy * ia, dd.xy * ia) - so * k1 * dd.z);
-  let C = dot(o.xy * ia, o.xy * ia) - so * so;
-  let disc = B * B - 4.0 * A * C;
-  if (disc < 0.0) { return vec4f(0.0); }
-  let sq = sqrt(disc);
-  let t1 = (-B - sq) / (2.0 * A);
-  let t2 = (-B + sq) / (2.0 * A);
-  let z1 = o.z + t1 * dd.z;
-  let z2 = o.z + t2 * dd.z;
-  if (z1 < -h || z2 > h) { return vec4f(0.0); }
-  var p = o + t1 * dd;
-  var kind = 0.0;   // 0 outer hull, 1 the rim of the mouth, 2 the inside wall
-  var lip = 0.0;    // across the rim: 0 at its inner edge, 1 at its outer edge
-  if (z1 > h) {
-    let pm = o + (h - o.z) / dd.z * dd;
-    let pr = length(pm.xy * ia);
-    if (pr > 0.94) { p = pm; kind = 1.0; lip = smoothstep(0.94, 1.0, pr); }
-    else if (z2 < -h) { return vec4f(0.0); }   // clean through both open ends
-    else { p = o + t2 * dd; kind = 2.0; }
-  }
-  var n = normalize(vec3f(p.x * ia.x * ia.x, p.y * ia.y * ia.y, -k1 * (k0 + k1 * p.z)));
-  if (kind > 1.5) { n = -n; }
-  // the rim is a rounded lip, so it turns from facing out of the mouth to facing outward
-  if (kind > 0.5 && kind < 1.5) { n = normalize(mix(vec3f(0.0, 0.0, 1.0), n, lip * 0.85)); }
-  let nv = XS * n.x + YS * n.y + ZS * n.z;
-  let upv = -dot(nv, YS);   // +1 facing the ground, -1 facing the sky
-  let nt = 1.0 - day;
-  // hard light from the sun wherever it is (mostly behind it, so it is a dark mass with lit edges), a little sky
-  // from above, the sand's glow on its belly, and at night a cold light from high behind
-  var col = sky * (0.1 + 0.09 * (0.5 - 0.5 * upv)) + u.d1.rgb * 0.1 * (0.5 + 0.5 * upv) * day;
-  let lam = max(dot(nv, L), 0.0);
-  // sunlight does not reach far inside; on the hull it also draws a hard bright line where the surface turns away
-  col += sunC * 0.6 * lam * select(1.0, 0.08, kind > 1.5);
-  col += sunC * 0.5 * pow(1.0 - abs(nv.z), 4.0) * lam * step(kind, 0.5);
-  col += vec3f(0.045, 0.055, 0.085) * nt * (0.6 - 0.4 * upv);
-  col += vec3f(0.3, 0.36, 0.52) * nt * (0.6 + 0.4 * u.mn.w) * pow(max(dot(nv, normalize(vec3f(0.35, -0.75, 0.3))), 0.0), 1.5);
-  // plating in staggered courses, weathered
-  let th = atan2(p.y * ia.y, p.x * ia.x);
-  let row = th * 4.5;
-  let cl = p.z * 9.0 + 0.5 * floor(row);
-  let seam = max(smoothstep(0.42, 0.5, abs(fract(cl) - 0.5)), smoothstep(0.4, 0.5, abs(fract(row) - 0.5)));
-  col *= (1.0 - 0.25 * seam * step(kind, 0.5) * min(lam * 3.0, 1.0)) * (0.7 + 0.6 * fbm(vec2f(p.z * 6.0, th * 5.0)));
-  // a few stepped ridges round the blunt far end
-  col *= 1.0 - 0.3 * step(0.7, fract(p.z * 7.0)) * step(p.z, -h + 0.4) * step(kind, 0.5);
-  if (kind > 1.5) { col = col * mix(0.03, 0.18, smoothstep(-h, h, p.z)) + sky * 0.04 * smoothstep(h - 0.5, h, p.z); }
-  // the rim stays just visible all round, and the arc of it that faces the light flashes
-  if (kind > 0.5 && kind < 1.5) { col += sky * 0.13 + vec3f(0.075, 0.09, 0.13) * nt + sunC * 1.2 * pow(lam, 3.0) + vec3f(0.3, 0.36, 0.52) * nt * (0.6 + 0.4 * u.mn.w) * pow(max(dot(nv, normalize(vec3f(0.35, -0.75, 0.3))), 0.0), 2.0); }
-  // its far end is a long way farther off than its near end
-  col = mix(col, sky, 0.26 * (1.0 - (p.z + h) / (2.0 * h)));
-  return vec4f(col, 1.0);
+// Projected barrel with rounded shoulders, foreshortened hoops and a deep axial port.
+fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
+  let p=vec2f(0.985*q.x+0.172*q.y,0.985*q.y-0.172*q.x);
+  let aa=0.65/(u.a.y*u.fr.w);
+  let shoulder=max(abs(p.x)-0.75,0.0);
+  let radius=0.129-0.012*p.x*p.x-0.027*smoothstep(0.74,1.0,abs(p.x));
+  let dist=length(vec2f(max(abs(p.x)-0.958,0.0)*1.85,p.y))-radius;
+  let aft=length(vec2f(max(-p.x-0.81,0.0)*0.59,p.y))-radius;
+  let mask=1.0-smoothstep(-aa,aa,max(dist,aft));
+  if(mask<=0.0){return vec4f(0);}
+  let v=clamp(p.y/radius,-1.0,1.0);
+  let z=sqrt(max(0.0,1.0-v*v));
+  let axis=p.x-0.052*z;
+  let ring=min(abs(abs(axis+0.47)-0.067),min(abs(axis+0.47),abs(abs(axis-0.45)-0.038)));
+  let band=1.0-smoothstep(0.003,0.008+aa,ring);
+  let key=pow(max(0.0,0.51*z-0.85*v),3.0);
+  let rim=pow(max(0.0,-v),9.0);
+  let light=mix(vec3f(0.49,0.61,0.83),vec3f(0.98,0.85,0.70),day);
+  let metal=0.93+0.14*noise(vec2f(axis*98.0,v*3.0));
+  var col=(vec3f(0.038,0.036,0.041)+sky*0.038+light*(0.17*key+0.28*rim)+sunC*rim*0.24)*metal;
+  col*=1.0-shoulder*1.5;
+  col+=light*band*(0.20+0.21*z+0.14*key);
+  let mouth=length(vec2f((p.x-0.957)*2.12,p.y));
+  let aperture=1.0-smoothstep(0.073-aa,0.073+aa,mouth);
+  col=mix(col,vec3f(0.009)+light*0.05*smoothstep(0.04,0.078,mouth),aperture);
+  col+=light*(0.13+0.16*max(0.0,v))*(1.0-smoothstep(0.002,aa+0.006,abs(mouth-0.078)));
+  return vec4f(col*mask,mask);
+}
+
+fn patrolPosition(fi:f32,pp:f32,t:f32)->vec2f {
+  let aspect=u.a.x/u.a.y;
+  let clear=u.fr.y+0.36*u.fr.w+0.03+0.03*fi;
+  let base=u.a.w-0.13-0.05*fi;
+  let y=mix(base,max(base,clear),smoothstep(0.0,0.65,u.fr.z));
+  return vec2f((0.24+0.52*fi+0.172*sin(pp))*aspect,y+0.0015*sin(t*0.41+fi));
 }
 
 // How far the burrower lifts the middle dunes at x: a swell ahead of the head, a long rolling trail behind it.
@@ -413,7 +383,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c = mix(c,haze,0.59*smoothstep(distant-blur*2.0,distant+blur*2.0,y));
     c = mix(c,mix(haze,u.d1.rgb,0.33),0.76*smoothstep(foothill-blur,foothill+blur,y));
   }
-  // Analytic hull and instanced industrial fittings.
+  // Analytic hull and axial launch port.
   // It is so high that it still catches the sun for a while after the ground has gone dark.
   if (u.fr.z > 0.001) {
     let fc = vec2f(u.fr.x * aspect, u.fr.y);
@@ -425,7 +395,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let sky = skyAt(y, hz);
     let warm = vec3f(1.0, 0.6, 0.3);
     var ship = 0.0;
-    if (abs(fq.x) < 2.0 && abs(fq.y) < 0.8) {
+    if (abs(fq.x) < 1.12 && abs(fq.y) < 0.39) {
       let L = normalize(vec3f(sunP - fc, 0.3));
       let sunC = u.sun.rgb * smoothstep(-11.0, -8.0, u.c.y) * (1.0 + 0.6 * nt);
       let acc = hauler(fq,L,sunC,sky,day);
@@ -450,7 +420,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
         let fp = clamp((wave - h1 * 4.5) / (20.0 + 5.0 * h2), 0.0, 1.0);
         let out = 1.0 - exp(-1.6 * fp);
         let fall = pow(fp, 1.5);
-        let ep = vec2f(0.84 + 0.2 * h2 + (0.3 + 0.35 * h3) * out + (h2 - 0.3) * 0.5 * fp, (h3 - 0.5) * 0.14 + 0.05 * out + (1.3 + 0.6 * h1) * fall);
+        let ep = vec2f(0.937 + 0.01 * h2 + (0.3 + 0.35 * h3) * out + (h2 - 0.3) * 0.5 * fp, 0.165 + (h3 - 0.5) * 0.055 + 0.05 * out + (1.3 + 0.6 * h1) * fall);
         let ev = normalize(vec2f((0.3 + 0.35 * h3) * 1.6 * exp(-1.6 * fp) + (h2 - 0.3) * 0.5, 0.08 * exp(-1.6 * fp) + (1.3 + 0.6 * h1) * 1.5 * sqrt(fp)));
         let er = (fq - ep) / px;
         let eq = vec2f(er.x * ev.x + er.y * ev.y, -er.x * ev.y + er.y * ev.x);
@@ -548,8 +518,9 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       // stays below the hauler while it is overhead
       let pp = t * (0.07 - 0.015 * fi) + 1.0 + 2.3 * fi;
       let vel = cos(pp);
-      let dir = select(-1.0, 1.0, vel >= 0.0);
-      let cp = vec2f((0.21 + 0.58 * fi + 0.23 * sin(pp)) * aspect, max(hz - 0.13 - 0.05 * fi, mix(0.0, u.fr.y + 0.36 * u.fr.w + 0.03 + 0.03 * fi, step(0.001, u.fr.z))) + sin(t * 0.6 + fi * 2.0) * 0.006);
+      let cp=patrolPosition(fi,pp,t);
+      let dir=2.0*smoothstep(-0.10,0.10,vel)-1.0;
+
       let r = vec2f(X, y) - cp;
       let alert = max(u.wm.w,u.rd.z);
       let ang = mix(sin(t*0.5+fi*1.7)*0.42+vel*0.25, atan2(u.wm.x-cp.x,b2-0.09-cp.y),alert);
@@ -665,15 +636,18 @@ fn breachOrigin()->f32 {
   } else if(i<30u){
     let fi=f32((i-14u)/8u); let j=(i-14u)%8u;
     let pp=t*(0.07-0.015*fi)+1.0+2.3*fi;
-    dir=select(-1.0,1.0,cos(pp)>=0.0);
-    anchor=vec2f((0.21+0.58*fi+0.23*sin(pp))*aspect,max(u.a.w-0.13-0.05*fi,mix(0.0,u.fr.y+0.36*u.fr.w+0.03+0.03*fi,step(0.001,u.fr.z)))+sin(t*0.6+fi*2.0)*0.006);
-    bank=sin(pp)*0.26+alert*0.18; opacity=u.ex.x;
+    let yaw=2.0*smoothstep(-0.10,0.10,cos(pp))-1.0;
+    dir=1.0;
+    anchor=patrolPosition(fi,pp,t);
+    bank=sin(pp)*0.042+alert*0.015; opacity=u.ex.x;
+
+
     if(j<4u){
       let s=select(-1.0,1.0,j%2u==0u);
       // Rotate each blade around its inboard end, fixed to the fuselage.
       let pair=f32(j/2u);
       let phase=t*14.0+fi*1.7-pair*0.28;
-      let lift=0.23+0.24*sin(phase)+0.025*sin(2.0*phase);
+      let lift=0.19+0.11*sin(phase)+0.009*sin(2.0*phase);
       let hinge=vec2f(0.12-pair*0.74+s*0.16,-0.50);
       size=vec3f(1.33-pair*0.13,0.058,0.12);
       rot=-s*lift;
@@ -684,17 +658,13 @@ fn breachOrigin()->f32 {
     else if(j==5u){size=vec3f(0.55,0.27,0.39);offset=vec2f(0.63,-0.62);paint=vec3f(0.34,0.54,0.62);}
     else if(j==6u){size=vec3f(0.9,0.1,0.11);offset=vec2f(-1.6,-0.61);rot=0.29;}
     else {size=vec3f(0.12);lamp=1.0;depth=0.35;}
-  } else if(i<94u){
-    let j=i-30u;
-    anchor=vec2f(u.fr.x*aspect,u.fr.y); unit=u.fr.w;opacity=u.fr.z*u.fr.z*0.68;depth=0.74;
-    let f=f32(j%16u)/15.0;
-    let h=0.072+0.091*f;
-    offset=vec2f(-1.03+1.94*f,0);
-    if(j<16u){size=vec3f(0.012,h,0.03);paint=vec3f(0.24,0.22,0.21);}
-    else if(j<32u){size=vec3f(0.055,0.019,0.025);offset.y=h;paint=vec3f(0.13,0.12,0.11);}
-    else if(j<48u){size=vec3f(0.017,0.004,0.012);offset.y=h;lamp=0.67;depth=0.64;}
-    else {size=vec3f(0.045,0.014+0.012*hash(vec2f(f,3)),0.022);offset.y=-h;}
+    if(j>=4u){
+      offset.x*=yaw;
+      size.x*=mix(0.46,1.0,abs(yaw));
+      rot*=yaw;
+    }
   }
+
   if(i<14u && u.jaw.w>0.0){
     // Pivot around the bike's centre. The lower rim and throat take over
     // occlusion as the bike crosses the lip in the shared depth buffer.
@@ -909,7 +879,7 @@ struct SurfaceVertex {
       geometry.setPipeline(models);geometry.setBindGroup(0,parts);
       if(U[61]>0) geometry.draw(36,14);
       if(U[52]>0) geometry.draw(36,16,0,14);
-      if(U[46]>0) geometry.draw(36,64,0,30);
+
       geometry.end();
     }
     device.queue.submit([enc.finish()]);
