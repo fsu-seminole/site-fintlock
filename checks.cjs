@@ -78,6 +78,12 @@ console.log(n,'finite frames, reduced motion, syntax and IDs OK');
 const shader=read('desert.js');
 assert(!shader.split('fn patrolPosition(')[1].split('}')[0].includes('u.fr'));
 assert(shader.includes('hullAxis*portStation/dot(hullAxis,hullAxis)'));
+assert(!shader.includes('sign(X-sunP.x)'));
+assert(!shader.includes('sign(u.b.x-uv.x)'));
+assert(!shader.includes('abs(y-hz)<0.16'));
+assert(shader.includes('geometry.draw(6,288)'));
+assert(shader.includes('for(const base of [14,26])'));
+assert(shader.includes('makePipeline("sandSplash","sandMaterial",[],false)'));
 const rows=[];
 const el=k=>({value:0,hidden:true,dataset:{example:k},classList:{add(){},remove(){},contains(){return false}},setAttribute(){},focus(){},showModal(){},querySelector(){return {getContext:()=>new Proxy({},{get:()=>()=>{}})}}});
 const demos=[0,1,2].map(el),elements={},get=k=>elements[k]??=el(k);
@@ -97,7 +103,7 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
    assert.equal(this.entry,'burrower');
    assert.equal(n,w.FLDesert.indices.length);
    draws.push([n]);
- },setPipeline(p){this.entry=p.entry},setBindGroup(){},draw(...args){assert.equal(this.entry,({3:"vs",36:"model",432:"model",672:"terrain"})[args[0]],"Wrong shader for "+args[0]+" vertices");draws.push(args)},end(){}};
+ },setPipeline(p){this.entry=p.entry},setBindGroup(){},draw(...args){assert.equal(this.entry,({3:"vs",36:"model",432:"model",672:"terrain",6:"sandSplash"})[args[0]],"Wrong shader for "+args[0]+" vertices");draws.push(args)},end(){}};
  const device={limits:{maxTextureDimension2D:8192},queue:{writeBuffer(){},submit(){}},lost:new Promise(()=>{}),
  createShaderModule({code}){assert(code.includes('@vertex fn terrain'));return {code}},
  createRenderPipelineAsync({vertex,fragment}){pipelines.push(vertex.entryPoint);for(const x of [vertex,fragment])assert(x.module.code.includes('fn '+x.entryPoint+'('));return {entry:vertex.entryPoint,getBindGroupLayout(){}}},
@@ -109,7 +115,7 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  const win={FLSky:{host,get:()=>state,on(){}},sceneOptions:opts,dispatchEvent(){}};
  const context={navigator:{gpu:{requestAdapter:async()=>({requestDevice:async()=>device}),getPreferredCanvasFormat(){return 'bgra8unorm'}}},window:win,document:{getElementById:get,addEventListener(){}},GPUBufferUsage:{},GPUTextureUsage:{},performance:{now:()=>0},requestAnimationFrame:f=>requests.push(f),devicePixelRatio:1,CustomEvent:class{},console};
  await vm.runInNewContext(read('desert.js'),context);
- assert.equal(pipelines.length,4);
+ assert.equal(pipelines.length,5);
  opts.restart(true);
  let now=0;
  function frame(dt){now+=dt;requests.splice(0).forEach(cb=>cb(now))}
@@ -117,8 +123,9 @@ console.log('Inspector, reset, sample dialogs and rental calculation OK');
  assert(canvas.width<1440);
  for(let i=0;i<1400;i++)frame(16);
  assert.equal(canvas.width,1440);
- for(const n of [3,36,432,672,w.FLDesert.indices.length])assert(draws.some(d=>d[0]===n));
+ for(const n of [3,6,36,432,672,w.FLDesert.indices.length])assert(draws.some(d=>d[0]===n));
  console.log('Mock GPU pipelines, draw calls and resolution recovery OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
 
 
