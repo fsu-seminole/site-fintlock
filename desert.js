@@ -11,7 +11,7 @@
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
-  var U = new Float32Array(72);
+  var U = new Float32Array(76);
   const options = window.sceneOptions || {wind:0,quality:'Auto'};
   let replay = false;
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
@@ -62,6 +62,7 @@
     const scale=u[54], age=u[63], stride=u[67], dir=u[58];
     const sunSide=Math.max(-1,Math.min(1,(u[4]-0.5)*2))*dir;
     const day=ease(-8,12,u[9]), open=ease(-0.55,2.0,age)*(1-ease(4.05,5.8,age));
+    const bite=ease(1.87,2.54,age)*(1-ease(2.63,3.28,age));
     const radius=0.083+0.013*open;
     let cursor=0;
     // The final rings turn inward along the head tangent. They share its
@@ -91,7 +92,7 @@
       const ledge=(k%3+3)%3;
       const roll=Math.min(1,Math.max(0,-k)/9);
       const lip=k<=0;
-      const base=lip ? radius*(1-Math.pow(roll,1.65)) :
+      const base=lip ? radius*(1-0.15*bite)*(1-Math.pow(roll,1.65)) :
         radius*(1+0.16*ease(0.1,1.8,lag)+0.026*Math.sin(lag*3.4)-0.023*(ledge===1?1:0));
       const d=lip ? -0.115*roll*roll+0.009*Math.sin(roll*6.28) : 0;
       for(let j=0;j<=steps;j++){
@@ -110,15 +111,99 @@
     }
     for(let i=0;i<hairs;i++){
       const a=i*2.39996323+0.014*Math.sin(i*7.6), inner=i%3;
-      const r=radius*(0.93-0.105*inner);
+      const r=radius*(1-0.15*bite)*(0.93-0.105*inner);
       const d=-0.005-inner*0.014;
       const length=0.32+0.19*Math.sin(47.38*i)+0.08*Math.cos(17*i);
       const v=(0.40+0.14*Math.cos(a)+0.12*Math.cos(73*i))*(1-inner*0.23);
       emit(Math.cos(a-0.017),Math.sin(a-0.017),r,d,v,1.04);
       emit(Math.cos(a+0.017),Math.sin(a+0.017),r,d,v,1.04);
-      emit(Math.cos(a+0.028),Math.sin(a+0.028),r*(1-length*open),d-0.024,v*0.43,1);
+      emit(Math.cos(a+0.028),Math.sin(a+0.028),r*(1-length*open-0.17*bite),d-0.024,v*0.43,1);
     }
     return packed;
+  }
+
+  // The wheels stay planted while the fork, saddle and rider absorb the terrain.
+  // One small dynamic mesh. All parts, including the lamp, share the bite transform.
+  const cycle = new Float32Array(6*1536);
+  const tyre=[0.062,0.05,0.048], iron=[0.22,0.18,0.15], copper=[0.78,0.36,0.14],
+        edgeMetal=[0.82,0.67,0.46], cloth=[0.32,0.22,0.16], coat=[0.57,0.43,0.29],
+        lampColor=[1.0,0.89,0.61];
+  let cursorBike=0;
+  function vertexBike(x,y,z,c,k=1){
+    cycle[cursorBike++]=x;cycle[cursorBike++]=y;cycle[cursorBike++]=z;
+    cycle[cursorBike++]=c[0]*k;cycle[cursorBike++]=c[1]*k;cycle[cursorBike++]=c[2]*k;
+  }
+  function tube(ax,ay,bx,by,ra,rb,z,c){
+    const d=Math.hypot(bx-ax,by-ay)||1, nx=(by-ay)/d, ny=(ax-bx)/d;
+    const light=ny<=0?1.18:0.65, dark=ny<=0?0.65:1.18;
+    vertexBike(ax+ra*nx,ay+ra*ny,z,c,light);vertexBike(bx+rb*nx,by+rb*ny,z,c,light);
+    vertexBike(ax-ra*nx,ay-ra*ny,z,c,dark);
+    vertexBike(ax-ra*nx,ay-ra*ny,z,c,dark);vertexBike(bx+rb*nx,by+rb*ny,z,c,light);
+    vertexBike(bx-rb*nx,by-rb*ny,z,c,dark);
+  }
+  function disc(x,y,rx,ry,z,c,inner=0,segments=16){
+    let a=1,b=0;
+    for(let i=1;i<=segments;i++){
+      const angle=i*2*Math.PI/segments, m=Math.cos(angle), n=Math.sin(angle);
+      vertexBike(x+a*rx,y+b*ry,z,c,0.9-b*0.32);
+      vertexBike(x+m*rx,y+n*ry,z,c,0.9-n*0.32);
+      vertexBike(x+a*rx*inner,y+b*ry*inner,z,c,1.1);
+      if(inner){
+        vertexBike(x+a*rx*inner,y+b*ry*inner,z,c,1.1);
+        vertexBike(x+m*rx,y+n*ry,z,c,0.9-n*0.32);
+        vertexBike(x+m*rx*inner,y+n*ry*inner,z,c,1.1);
+      }
+      a=m;b=n;
+    }
+  }
+  function buildBike(u){
+    cursorBike=0;
+    const t=u[2], lift=u[71], sink=u[73], brace=ease(0.16,0.9,u[63])*(1-lift);
+    const airborne=4*lift*(1-lift);
+    const spring=(0.026*Math.sin(t*14)+0.013*Math.sin(t*23))*(1-lift)+0.09*brace-0.06*airborne;
+    const axle=0.91, spin=t*6.4-1.4*lift;
+    for(const x of [-axle,axle]){
+      disc(x,-0.39,0.40,0.40,0.1,tyre,0.62,24);
+      disc(x,-0.39,0.27,0.27,0.13,coat,0.74);
+      for(let i=0;i<5;i++){
+        const a=spin+i*Math.PI*0.4;
+        tube(x,-0.39,x+0.24*Math.cos(a),-0.39+0.24*Math.sin(a),0.042,0.026,0.15,iron);
+      }
+      disc(x,-0.39,0.115,0.115,0.2,edgeMetal,0,10);
+    }
+    const seat=-0.88+spring, grip=-1.18+spring;
+    tube(-axle,-0.39,-0.06,seat+0.35,0.062,0.115,0.24,iron);
+    tube(0.47,grip,axle,-0.39,0.057,0.065,0.24,edgeMetal);
+    tube(-0.64,seat,0.27,seat+0.26,0.095,0.18,0.26,tyre);
+    disc(0.04,seat+0.28,0.31,0.235,0.29,iron);
+    tube(-1.27,seat-0.07,-0.24,seat+0.13,0.046,0.15,0.32,copper);
+    tube(-0.66,seat,-0.12,seat,0.06,0.08,0.35,tyre);
+    tube(0.0,seat+0.07,0.58,grip+0.13,0.16,0.17,0.36,copper);
+    tube(0.56,grip+0.13,0.97,seat-0.03,0.18,0.045,0.39,coat);
+    tube(0.59,grip,0.95,seat-0.1,0.042,0.065,0.4,lampColor);
+    // Bent legs, articulated elbows, hood, dark visor and a wind-pulled scarf.
+    const hipX=-0.36-0.10*airborne, hipY=seat-0.13-0.10*airborne;
+    const shoulderX=0.05+0.10*brace-0.28*airborne-0.13*sink, shoulderY=hipY-0.51+0.1*brace-0.075*airborne;
+    const headX=shoulderX+0.17,headY=shoulderY-0.24;
+    tube(hipX,hipY,shoulderX,shoulderY,0.18,0.225,0.42,coat);
+    tube(hipX-0.12,hipY-0.12,shoulderX-0.22,shoulderY,0.12,0.1,0.44,cloth);
+    tube(hipX,hipY,0.19,seat+0.03,0.15,0.115,0.48,cloth);
+    tube(0.19,seat+0.03,-0.12,seat+0.42,0.107,0.076,0.49,tyre);
+    tube(-0.19,seat+0.42,0.1,seat+0.44,0.081,0.044,0.50,iron);
+    tube(shoulderX,shoulderY,0.21,grip+0.09,0.106,0.085,0.54,cloth);
+    tube(0.21,grip+0.09,0.55,grip,0.075,0.062,0.55,coat);
+    disc(0.55,grip,0.082,0.076,0.56,tyre,0,8);
+    disc(headX,headY,0.236,0.25,0.53,coat);
+    tube(headX+0.025,headY-0.04,headX+0.26,headY-0.015,0.09,0.062,0.57,tyre);
+    tube(headX+0.10,headY-0.08,headX+0.25,headY-0.06,0.019,0.024,0.58,edgeMetal);
+    let sx=shoulderX+0.11,sy=shoulderY-0.11;
+    for(let j=1;j<=6;j++){
+      const f=j/6,x=shoulderX+0.11-f*(1.22-0.28*sink);
+      const y=shoulderY-0.1+f*(0.11-0.34*airborne)+f*0.12*Math.sin(8*t-f*5);
+      tube(sx,sy,x,y,0.093-0.067*(f-1/6),0.093-0.067*f,0.60,copper);
+      sx=x;sy=y;
+    }
+    return cursorBike/6;
   }
 
   function fill(st, t, w, h, scr, ptr, still) {
@@ -160,19 +245,28 @@
     const extension = strike && active ? ease(-1.0,1.7,age)*(1-ease(4.1,7.1,age)) : 0;
     // Keep the bike opaque until it has passed the back of the cavity.
     const scale = m ? 0.45 : 1;
-    const pull = strike ? ease(0.72,1.68,age) : 0;
+    const pull = strike && active ? ease(0.50,1.54,age) : 0;
+    const sink = strike && active ? ease(1.40,2.74,age) : 0;
+    const arc = 4*pull*(1-pull);
+    U[72]=-0.52*pull-0.45*arc-0.66*sink+0.10*ease(0.18,0.48,age)*(1-pull)*(strike?1:0);
+    U[73]=sink;
+    U[74]=arc*scale*0.047;
+    U[75]=(m?0.019:0.021)*(1-0.14*sink);
     const head = spine(age,0,stride);
     U[68]=vent+sign*scale*head[0];
     U[69]=scale*head[1];
     U[70]=scale*head[2];
     U[71]=pull;
-    const rider = strike ? vent+velocity*0.76*Math.min(age,1.68) :
+    // Approach speed follows the animal on wide and portrait screens.
+    const approach=sign*Math.min(Math.abs(velocity),stride*scale*0.86);
+    const rider = strike ? vent+approach*Math.min(age,1.54)-
+      12*(velocity-approach)*ease(2,12,-age) :
       from + sign*(aspect+0.44)*(local+2.2)/21;
     const wakeX = strike ? vent+velocity*Math.min(age,0)+sign*scale*stride*Math.max(0,age-0.5)*0.78 :
       from+sign*(aspect+0.44)*local/21;
     U[54]=scale; U[55]=vent;
     U[56]=wakeX; U[57]=strength; U[58]=sign; U[59]=extension;
-    U[60]=rider; U[61]=strike && age>=2.12 ? 0 : strength;
+    U[60]=rider; U[61]=strike && age>=2.80 ? 0 : strength;
     U[62]=strength*swell*ease(0.02,0.45,age);
     U[63]=strike && active ? age : -100;
     U[67]=stride;
@@ -181,7 +275,7 @@
     U[64]=options.wind; U[65]=options.wire?1:0; U[66]=still?0:1;
     return U;
   }
-  window.FLDesert = { fill, spine, buildSurface, indices };
+  window.FLDesert = { fill, spine, buildSurface, indices, buildBike, cycle };
 
   var WGSL = /* wgsl */ `
 struct U {
@@ -197,6 +291,7 @@ struct U {
   rd: vec4f,   // bike x, visibility, dust strength, time from strike
   env: vec4f,
   jaw: vec4f, // projected mouth x, height, depth and capture progress
+  ride: vec4f, // bike pitch, throat travel, lift above chord and scale
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -294,7 +389,18 @@ fn wake(x: f32, t: f32) -> f32 {
   let vent = smoothstep(-2.0,-0.3,u.rd.w)*(1.0-smoothstep(6.0,9.5,u.rd.w));
   let settle = 1.0-smoothstep(7.0,11.0,u.rd.w);
   let heave = mix(max(front,trail)+tremor,mound*1.43,vent);
-  return 0.037*u.wm.y*heave*settle*mix(1.0,u.ex.z,vent);
+  // Two displaced banks race outward, leaving a depression that fills behind them.
+  var banks=0.0;
+  if(u.rd.w > -0.7 && u.rd.w < 8.2){
+    let crash=u.rd.w>3.1;
+    let dt=u.rd.w-select(select(-0.54,-0.28,u.ex.z<0.9),4.06,crash);
+    let pulse=smoothstep(0.0,0.34,dt)*(1.0-smoothstep(0.45,2.92,dt));
+    let impact=u.ex.w+u.wm.z*u.ex.z*u.env.w*select(-1.48,3.58,crash);
+    let dx=abs(x-impact)/u.ex.z;
+    let edge=(dx-0.054-0.095*max(dt,0.0))/0.054;
+    banks=u.ex.z*pulse*(select(0.028,0.044,crash)*exp(-edge*edge)-0.024*exp(-dx*dx/0.015));
+  }
+  return u.wm.y*(0.037*heave*settle*mix(1.0,u.ex.z,vent)+banks);
 }
 
 fn skyAt(y: f32, hz: f32) -> vec3f {
@@ -499,7 +605,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     let gy = dune(gx + o2, b2, 0.11, 0.6, 7.0) - wake(gx, t);
     let contact=u.rd.y*(1.0-smoothstep(0.0,0.38,u.jaw.w));
     if (contact > 0.001 && abs(X-gx)<0.48) {
-      let rs = 0.016;
+      let rs = u.ride.w;
       // lean with the ground: follow the dune's slope under the bike
       let ge = 0.004;
       let gsl = (dune(gx + ge + o2, b2, 0.11, 0.6, 7.0) - wake(gx + ge, t) - dune(gx - ge + o2, b2, 0.11, 0.6, 7.0) + wake(gx - ge, t)) / (2.0 * ge);
@@ -513,8 +619,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let hl = q - vec2f(1.0, -0.75);
       c += vec3f(1.0, 0.92, 0.75) * exp(-dot(hl, hl) * 6.0) * (1.0 - day) * contact;
       // rooster tail
-      let tq = vec2f(q.x + 1.2, q.y + 0.6 + q.x * 0.35);
-      let tail = exp(-max(-tq.x, 0.0) * 0.35) * step(tq.x, 0.0) * exp(-tq.y * tq.y / (0.3 + 0.12 * abs(tq.x)));
+      let tq = vec2f(q.x + 1.02, q.y + 0.23 - q.x * 0.19 - q.x*q.x*0.023);
+      let tail = exp(-max(-tq.x, 0.0) * 0.38) * (1.0-smoothstep(-0.5,0.0,tq.x)) * exp(-tq.y * tq.y / (0.09 + 0.095 * abs(tq.x)));
       c = mix(c, sandC, clamp(tail * smoothstep(0.35, 0.75, fbm(vec2f(X * 140.0 + t * 8.0 * u.wm.z, y * 140.0))), 0.0, 1.0) * 0.8 * contact);
     }
     // Turbulence runs along the track even after the leading edge has submerged.
@@ -525,8 +631,8 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
       let wind=fbm(vec2f(17.0*X-t*0.41,23.0*y+t*0.8));
       let billow=fbm(vec2f(X*32.0+t*0.31,y*41.0+t*0.64)+wind);
       let pulse=smoothstep(-2.0,0.3,age)*(1.0-smoothstep(6.1,11.0,age));
-      let width=0.09+0.075*wind+0.09*smoothstep(2.0,8.0,age);
-      let mound=vec2f((down-0.08)/width,(height-0.032)/(0.053+0.087*wind));
+      let width=(0.09+0.075*wind+0.09*smoothstep(2.0,8.0,age))*u.ex.z;
+      let mound=vec2f((down-0.08*u.ex.z)/width,(height/u.ex.z-0.032)/(0.053+0.087*wind));
       let dust=exp(-dot(mound,mound)*1.35)*smoothstep(0.24,0.83,wind*0.65+billow*0.62)*(1.0-smoothstep(0.22,0.30,abs(height)));
       let shade=exp(-abs(height+0.012)*42.0-abs(down-0.14)*5.3)*(1.0-smoothstep(0.22,0.30,abs(height)));
       c*=1.0-0.52*shade*u.wm.w;
@@ -614,7 +720,7 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
   c *= 1.0 - dot(v, v) * 0.35;
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }
-// The fleet and rider share one instanced, faceted mesh. Local units are
+// Patrol geometry and the bike share a depth buffer with the burrower. Local units are
 // fractions of the viewport height, so portrait screens retain the same mass.
 struct Vertex {
   @builtin(position) pos:vec4f,
@@ -627,6 +733,40 @@ fn ridgeAt(x:f32)->f32 {
 fn breachOrigin()->f32 {
   return dune(u.ex.w+u.a.z*0.003+u.c.w*0.03,u.a.w+0.15-u.c.z*0.06,0.11,0.6,7.0);
 }
+// Measure both tyre contacts. Lift from that chord, pitch nose-up, then let
+// the rear wheel pass behind the lip first. Depth varies along the chassis.
+@vertex fn bike(@location(0) part:vec3f,@location(1) paint:vec3f)->Vertex {
+  let dir=u.wm.z;
+  let pull=u.jaw.w;
+  let sink=u.ride.y;
+  let unit=u.ride.w;
+  let dx=0.91*unit;
+  let rear=ridgeAt(u.rd.x-dir*dx);
+  let front=ridgeAt(u.rd.x+dir*dx);
+  let slope=atan((front-rear)/(2.0*dx));
+  let pitch=slope*(1.0-pull)+u.ride.x;
+  let cs=cos(pitch);let sn=sin(pitch);
+  let ground=vec2f(u.rd.x+dir*unit*sin(slope),0.5*(rear+front)-unit*cos(slope));
+  let mouth=vec2f(u.jaw.x,breachOrigin()-u.jaw.y);
+  let targetPoint=mouth+vec2f(dir*(0.028-0.053*sink),0.014*sink)*u.ex.z;
+  let center=mix(ground,targetPoint,pull)-vec2f(0.0,u.ride.z);
+  let p=vec2f(part.x,part.y+1.0)*unit;
+  let xy=center+vec2f(dir*(cs*p.x-sn*p.y),sn*p.x+cs*p.y);
+  let depthAtJaw=0.51-0.29*u.jaw.z;
+  let travel=mix(-0.092,0.148,sink)-0.070*part.x;
+  let depth=mix(0.24,depthAtJaw+travel*u.ex.z,pull)-part.z*0.004;
+  let day=smoothstep(-8.0,10.0,u.c.y);
+  let light=mix(vec3f(0.43,0.54,0.72),vec3f(1.0,0.97,0.91),day);
+  let rim=(0.045+0.07*pull)*max(0.0,-part.y-0.7);
+  let lit=paint*light+rim*u.hor.rgb;
+  let color=select(lit,paint,paint.r>0.95 && paint.g>0.76);
+  var out:Vertex;
+  out.pos=vec4f(2.0*xy.x*u.a.y/u.a.x-1.0,1.0-2.0*xy.y,depth,1.0);
+  out.tint=vec4f(color*(1.0-0.42*sink),u.rd.y*(1.0-0.1*u.env.x));
+  out.bary=vec3f(1.0);
+  return out;
+}
+
 @vertex fn model(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32)->Vertex {
   let t=u.a.z;
   let aspect=u.a.x/u.a.y;
@@ -644,27 +784,8 @@ fn breachOrigin()->f32 {
   var dir=1.0; var opacity=1.0; var depth=0.5;
   var paint=vec3f(0.31,0.26,0.22); var lamp=0.0;
   let alert=max(u.wm.w,u.rd.z);
-  if(i<14u){
-    let x=u.rd.x;
-    dir=u.wm.z; anchor=vec2f(x,ridgeAt(x)); opacity=u.rd.y;
-    bank=atan((ridgeAt(x+0.008)-ridgeAt(x-0.008))*dir/0.016);
-    let spring=0.08*sin(t*15.0)+0.04*sin(t*26.0);
-    let lean=0.18*sin(t*2.0)+0.22*alert;
-    depth=0.28;
-    switch i {
-      case 0u,1u: {offset=vec2f(select(-0.83,0.84,i==1u),-0.29);size=vec3f(0.37,0.3,0.24);paint=vec3f(0.105);point.x*=0.8;}
-      case 2u: {offset=vec2f(0,-0.57+spring);size=vec3f(1.03,0.18,0.24);}
-      case 3u: {offset=vec2f(0.83,-0.75+spring);size=vec3f(0.43,0.16,0.26);rot=0.24;}
-      case 4u: {offset=vec2f(-0.21+lean,-1.18+spring);size=vec3f(0.24,0.48,0.19);rot=0.45+lean;paint=vec3f(0.52,0.37,0.23);}
-      case 5u: {offset=vec2f(0.12+lean,-1.8+spring);size=vec3f(0.235,0.26,0.23);}
-      case 6u: {offset=vec2f(0.32+lean,-1.84+spring);size=vec3f(0.12,0.08,0.25);paint=vec3f(0.72,0.55,0.26);}
-      case 7u,8u: {offset=vec2f(0.3+lean*0.5,-1.23+spring);size=vec3f(0.45,0.084,0.08);rot=0.5;depth+=select(-0.04,0.04,i==8u);}
-      case 9u,10u: {offset=vec2f(-0.14,-0.7+spring);size=vec3f(0.39,0.12,0.1);rot=-0.74;depth+=select(-0.04,0.04,i==10u);}
-      case 11u,12u: {let k=f32(i-11u);offset=vec2f(-0.68-0.67*k,-1.5+spring+0.12*sin(t*9.0-k));size=vec3f(0.39,0.075-0.03*k,0.05);rot=0.21*cos(t*9.0-k);paint=vec3f(0.71,0.39,0.2);}
-      default: {offset=vec2f(1.28,-0.69+spring);size=vec3f(0.085,0.07,0.14);lamp=1.0;}
-    }
-  } else if(i<38u){
-    let fi=f32((i-14u)/12u); let j=(i-14u)%12u;
+  {
+    let fi=f32(i/12u); let j=i%12u;
     let pp=t*(0.07-0.015*fi)+1.0+2.3*fi;
     let yaw=2.0*smoothstep(-0.10,0.10,cos(pp))-1.0;
     dir=1.0;
@@ -703,20 +824,6 @@ fn breachOrigin()->f32 {
     }
   }
 
-  if(i<14u && u.jaw.w>0.0){
-    // Pivot around the bike's centre. The lower rim and throat take over
-    // occlusion as the bike crosses the lip in the shared depth buffer.
-    let pull=u.jaw.w;
-    let sink=smoothstep(1.48,2.1,u.rd.w);
-    let arc=4.0*pull*(1.0-pull);
-    unit*=1.0-0.16*pull-0.45*sink;
-    bank=mix(bank,0.52,pull)-0.45*arc;
-    let pivot=unit*vec2f(-dir*sin(bank),cos(bank));
-    anchor=mix(anchor,vec2f(u.jaw.x,breachOrigin()-u.jaw.y)+pivot,pull);
-    anchor.y-=0.022*arc;
-    depth=mix(depth,0.51-0.29*u.jaw.z+mix(-0.045,0.065,sink),pull);
-    lamp*=1.0-sink;
-  }
   let part=point*size;
   let local=offset+vec2f(cos(rot)*part.x-sin(rot)*part.y,sin(rot)*part.x+cos(rot)*part.y);
   let xy=anchor+unit*vec2f(dir*(local.x*cos(bank)-local.y*sin(bank))+part.z*0.2,local.y*cos(bank)+local.x*sin(bank)-part.z*0.17);
@@ -726,11 +833,6 @@ fn breachOrigin()->f32 {
   let diffuse=max(0.0,dot(litNormal,light));
   var color=paint*(0.19+0.29*day+0.51*diffuse)+u.hor.rgb*0.09;
   color=mix(color,vec3f(1,0.83,0.54),lamp);
-  if(i<14u){
-    color*=1.0-0.85*smoothstep(1.52,2.02,u.rd.w);
-    // Rear wheel enters first so the throat covers the bike progressively.
-    depth+=(part.z*0.08-local.x*0.014)*u.jaw.w;
-  }
   var out:Vertex;
   out.pos=vec4f(2.0*xy.x/aspect-1.0,1.0-2.0*xy.y,depth-part.z*0.09,1.0);
   out.tint=vec4f(color,opacity*(1.0-0.17*u.env.x));
@@ -738,7 +840,7 @@ fn breachOrigin()->f32 {
   return out;
 }
 @fragment fn material(inV:Vertex)->@location(0) vec4f {
-  let edges=smoothstep(vec3f(0),fwidth(inV.bary)*1.25,inV.bary);
+  let edges=smoothstep(vec3f(0),max(vec3f(0.00001),fwidth(inV.bary)*1.25),inV.bary);
   if(inV.tint.a<0.005){discard;}
   if(u.env.y>0.5){return vec4f(mix(vec3f(0.98,0.8,0.45),inV.tint.rgb,min(edges.x,min(edges.y,edges.z))),1);}
   return inV.tint;
@@ -797,12 +899,12 @@ struct SurfaceVertex {
   let height=line-y;
   let t=u.a.z;
   let wind=fbm(vec2f(17.0*x-t*0.41,23.0*y+t*0.8));
-  let stream=noise(vec2f(x*239.0+t*0.11,y*15.0-t*3.0));
+  let stream=noise(vec2f((x-u.jaw.x*0.42)*194.0/u.ex.z+wind*3.4,y*33.0/u.ex.z-t*4.0));
   let grain=hash(v.pos.xy)-0.5;
   let boundary=height+(wind-0.5)*0.014;
   if(boundary<0.0){discard;}
-  let mist=exp(-height*24.0)*(0.25+0.52*wind);
-  let trickle=smoothstep(0.59,0.94,stream)*exp(-height*11.0)*0.39;
+  let mist=exp(-height*24.0/u.ex.z)*(0.25+0.52*wind);
+  let trickle=smoothstep(0.51,0.95,stream)*exp(-height*12.0/u.ex.z)*0.33;
   let sand=mix(u.d1.rgb,u.hor.rgb,0.53);
   let weather=noise(vec2f(x*310.0,y*233.0));
   var shaded=mix(v.albedo*(0.92+0.16*weather)+grain*0.007,sand,clamp(mist+trickle,0.0,0.87));
@@ -843,12 +945,18 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
   let r=hash(vec2f(seed,8.19));
   let k=hash(vec2f(seed,9.81));
   let j=hash(vec2f(seed,14.27));
-  let group=id/96u;
-  let dust=j>0.72;
-  let birth=select(select(-0.92+h*1.7,4.15+h*1.9,group==1u),0.3+h*4.6,group==2u);
+  // Each event has a dense core, falling clumps and a low, longer-lived skirt.
+  // Stagger the two sides so the crest breaks unevenly along the body.
+  let group=id/192u;
+  let crash=group==1u;
+  let shed=group==2u;
+  let side=select(-1.0,1.0,id%2u==1u);
+  let sheet=(!shed && id%192u<54u) || (shed && id%192u<40u);
+  let dust=!sheet && j>0.74;
+  let start=select(select(-0.50,-0.22,scale<0.9),4.04,crash);
+  let birth=select(start+0.056*side+select(1.33,1.52,crash)*h*h,0.16+h*5.5,shed);
   let age=u.rd.w-birth;
-  let tau=max(age,0.0);
-  let lifetime=select(0.75+1.08*k,1.7+1.15*k,dust);
+  let lifetime=select(select(1.27,1.04,shed)+0.48*r,2.1+0.59*r,dust);
   if(age<=0.0 || age>=lifetime){
     var inactive:SandVertex;
     inactive.pos=vec4f(2.0,2.0,0.0,1.0);
@@ -856,42 +964,61 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
     inactive.tint=vec4f(0.0);inactive.kind=0.0;
     return inactive;
   }
-  let fade=smoothstep(0.0,0.11,age)*(1.0-smoothstep(lifetime*0.55,lifetime,age));
-  let lag=select(0.0,0.15+1.22*r,group==2u);
+  let fade=smoothstep(0.0,0.10,age)*(1.0-smoothstep(lifetime*0.46,lifetime,age));
+  let lag=select(0.0,0.44+1.75*r,shed);
   let source=sandSpine(birth,lag);
-  let side=2.0*step(0.5,r)-1.0;
-  let rootX=source.x+side*scale*(0.036+0.042*k);
-  let rootY=select(ridgeAt(rootX)+0.003,min(ridgeAt(rootX)+0.002,source.y+scale*0.045),group==2u);
-  let launchSpeed=select(0.073+0.14*r,0.047+0.065*r,group==2u);
-  let vx=side*launchSpeed+u.wm.z*select(0.026,0.07,group==1u);
-  let vy=select(0.13+0.22*k,0.01+0.045*k,group==2u);
-  let gravity=select(0.31,0.17,dust);
-  let drift=select(0.0,0.018,dust)*(u.env.x+0.4);
-  let center=vec2f(rootX+scale*(vx*tau+drift*tau*tau),rootY-scale*(vy*tau-0.5*gravity*tau*tau));
-  let speed=vec2f(vx+2.0*drift*tau,-vy+gravity*tau);
-  let heading=normalize(speed+vec2f(0.00001,0.0));
+  let rootX=source.x+side*scale*(0.018+0.062*j);
+  let surfaceY=ridgeAt(rootX);
+  let rootY=select(surfaceY+scale*0.005,min(surfaceY,source.y+scale*0.028),shed);
+  let momentum=select(1.0,1.25,crash);
+  let lateral=select((0.055+0.19*r)*momentum,0.03+0.059*j,shed);
+  let vx=side*lateral+u.wm.z*select(0.018,0.053,crash);
+  let loft=select(0.19+0.20*k,0.10+0.093*k,dust)*select(1.0,1.12,crash);
+  let vy=select(loft,0.014+0.061*k,shed);
+  let gravity=select(0.58,0.24,dust);
+  let drift=select(0.0,0.024,dust)*(u.env.x+0.4);
+  let path=vec2f(vx*age+drift*age*age,0.5*gravity*age*age-vy*age);
+  let speed=vec2f(vx+2.0*drift*age,gravity*age-vy);
+  let radius=max(1.1/u.a.y,scale*(0.0019+0.0031*j));
+  let tuft=scale*(0.030+0.036*k)*(1.0+0.43*age);
+  var center=vec2f(rootX,rootY)+scale*path;
+  var heading=normalize(speed+vec2f(0.00001,0.0));
+  var size=select(vec2f(radius*(1.1+2.6*length(speed)),radius*0.77),vec2f(tuft,tuft*0.57),dust);
+  if(sheet){
+    // Thick at the root, ragged at the ballistic leading edge.
+    let tail=vec2f(rootX,rootY)+scale*vec2f(path.x*0.26,select(0.018,-0.015,shed));
+    let span=center-tail;
+    center=(center+tail)*0.5;
+    heading=normalize(span);
+    size=vec2f(length(span)*0.64,scale*(0.013+j*0.016+0.014*age)*select(1.0,0.40,shed));
+  }
   let perpendicular=vec2f(-heading.y,heading.x);
-  let radius=max(0.58/u.a.y,scale*(0.0012+0.0032*k));
-  let tuft=scale*(0.012+0.024*k)*(1.0+0.29*tau);
-  let size=select(vec2f(radius*(1.35+0.48*length(speed)),radius*0.7),vec2f(tuft,tuft*0.55),dust);
   let xy=center+heading*q.x*size.x+perpendicular*q.y*size.y;
-  // Some grains behind the animal disappear against the shared depth buffer,
-  // near-side sheets pass in front; descending grains fade at the dune face.
-  let depth=select(0.12,0.63,r<0.30);
+  let depth=select(0.16,0.68,r<0.24);
   let day=smoothstep(-7.0,12.0,u.c.y);
-  let lit=mix(u.d2.rgb,u.hor.rgb,0.29+0.27*k)+u.sun.rgb*day*0.10;
-  let alpha=fade*u.wm.y*select(0.67,0.115,dust)*select(1.0,0.68,group==2u);
+  let lit=mix(u.d2.rgb,u.hor.rgb,0.24+0.47*k)+u.sun.rgb*day*0.12+vec3f(0.08,0.09,0.13)*(1.0-day);
+  let alpha=fade*u.wm.y*select(select(0.86,0.25,dust),0.64,sheet)*select(1.0,0.73,shed);
   var out:SandVertex;
   out.pos=vec4f(2.0*xy.x*u.a.y/u.a.x-1.0,1.0-2.0*xy.y,depth,1.0);
-  out.uv=q;out.world=xy;out.tint=vec4f(lit,alpha);out.kind=select(0.0,1.0,dust);
+  out.uv=q;out.world=xy;out.tint=vec4f(lit,alpha);out.kind=select(select(0.0,1.0,dust),2.0,sheet);
   return out;
 }
 @fragment fn sandMaterial(inV:SandVertex)->@location(0) vec4f{
-  let onRidge=1.0-smoothstep(0.001,0.025*u.ex.z,inV.world.y-ridgeAt(inV.world.x));
-  let shape=exp(-dot(inV.uv,inV.uv)*3.7)*(1.0-smoothstep(0.75,1.0,length(inV.uv)));
-  let grit=0.52+0.48*noise(inV.world*vec2f(135.0,117.0)+u.a.z*0.23);
-  let alpha=inV.tint.a*shape*onRidge*mix(1.0,grit,inV.kind);
-  return vec4f(inV.tint.rgb,alpha);
+  let q=inV.uv;
+  let grain=noise(inV.world*vec2f(108.0,88.0)/u.ex.z+vec2f(-0.47,1.39)*u.a.z);
+  let above=1.0-smoothstep(0.0,0.041*u.ex.z,inV.world.y-ridgeAt(inV.world.x));
+  var cover=1.0-smoothstep(0.15,1.0,length(q));
+  var rgb=inV.tint.rgb;
+  if(inV.kind>1.5){
+    let w=0.83-0.28*q.x+0.46*(grain-0.5);
+    let band=abs(q.y+0.20*(grain-0.5));
+    cover=(1.0-smoothstep(0.04,w,band))*(1.0-smoothstep(0.41,1.0,abs(q.x)));
+    cover*=0.48+0.52*grain;
+    rgb*=0.79+0.23*q.x+0.21*grain;
+  }else if(inV.kind>0.5){
+    cover*=0.40+0.56*grain;
+  }
+  return vec4f(rgb,inV.tint.a*cover*above);
 }
 
 `;
@@ -931,18 +1058,22 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
       alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}
     }}]}, depthStencil:{format:'depth24plus',depthWriteEnabled:depthWrite,depthCompare:'less-equal'}
   });
-  let models,terrain,animal,splash;
+  const meshLayout=[{arrayStride:24,attributes:[
+    {shaderLocation:0,offset:0,format:"float32x3"},
+    {shaderLocation:1,offset:12,format:"float32x3"}
+  ]}];
+  let models,terrain,animal,splash,bike;
   try {
-    [terrain, models, animal, splash] = await Promise.all([
+    [terrain, models, animal, splash, bike] = await Promise.all([
       makePipeline("terrain", "slopes"),
       makePipeline("model", "material"),
-      makePipeline("burrower","cutbank",[{arrayStride:24,attributes:[
-        {shaderLocation:0,offset:0,format:"float32x3"},
-        {shaderLocation:1,offset:12,format:"float32x3"}
-      ]}]),
-      makePipeline("sandSplash","sandMaterial",[],false)
+      makePipeline("burrower","cutbank",meshLayout),
+      makePipeline("sandSplash","sandMaterial",[],false),
+      makePipeline("bike","material",meshLayout)
     ]);
   } catch(error){console.warn('Scene geometry unavailable',error);return;}
+  const bikeBind=device.createBindGroup({layout:bike.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
+  const bikeBuffer=device.createBuffer({size:cycle.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
   const splashBind=device.createBindGroup({layout:splash.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   const skinBind=device.createBindGroup({layout:animal.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ubuf}}]});
   const surface=device.createBuffer({size:packed.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
@@ -980,6 +1111,8 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
     ptr += (ptrT-ptr)*(1-Math.exp(-Math.min(100,now-(last||now-16))/400));
     fill(st,(now-t0)/1000,canvas.width,canvas.height,Math.max(0,Math.min(1,-r.top/Math.max(1,r.height))),ptr,reduce&&!animated);
     const drawAnimal=U[66] && U[63]>-1.2 && U[63]<7.5;
+    const bikeVertices=U[61]>0?buildBike(U):0;
+    if(bikeVertices)device.queue.writeBuffer(bikeBuffer,0,cycle,0,bikeVertices*6);
     if(drawAnimal)device.queue.writeBuffer(surface,0,buildSurface(U));
     device.queue.writeBuffer(ubuf, 0, U);
     var enc = device.createCommandEncoder();
@@ -1003,8 +1136,8 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
         geometry.drawIndexed(indices.length);
       }
       geometry.setPipeline(models);geometry.setBindGroup(0,parts);
-      if(U[61]>0) geometry.draw(36,14);
-      if(U[52]>0) for(const base of [14,26]){
+
+      if(U[52]>0) for(const base of [0,12]){
         geometry.draw(36,8,0,base);
         geometry.draw(432,2,0,base+8);
         geometry.draw(36,2,0,base+10);
@@ -1012,9 +1145,15 @@ fn sandSpine(age:f32,lag:f32)->vec2f{
       if(U[63]>-1.0 && U[63]<9.3 && U[57]>0.001){
         geometry.setPipeline(splash);
         geometry.setBindGroup(0,splashBind);
-        geometry.draw(6,288);
+        geometry.draw(6,576);
       }
 
+      if(bikeVertices){
+        geometry.setPipeline(bike);
+        geometry.setBindGroup(0,bikeBind);
+        geometry.setVertexBuffer(0,bikeBuffer);
+        geometry.draw(bikeVertices);
+      }
       geometry.end();
     }
     device.queue.submit([enc.finish()]);
