@@ -11,7 +11,7 @@
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Everything the shader needs for one frame. The ships are left out of the still (reduced-motion) frame.
-  var U = new Float32Array(76);
+  var U = new Float32Array(84);
   const options = window.sceneOptions || {wind:0,quality:'Auto'};
   let replay = false;
   function put(i, c) { U[i] = c[0]; U[i + 1] = c[1]; U[i + 2] = c[2]; U[i + 3] = 1; }
@@ -233,6 +233,39 @@
     return cursorBike/6;
   }
 
+  // Start in loose formation and peel away on staggered circuits. Both render
+  // passes use the same position and heading, even while the carrier fades in.
+  function patrol(t,aspect){
+    // After the initial split, extend the return sweeps toward the center.
+    const inner=Math.max((0.063-0.039*ease(8,14,t))*aspect,0.061);
+    const outer=Math.max(inner,0.5*aspect-Math.max(0.108*aspect,0.061));
+    const reach=Math.min(0.18*aspect,0.17);
+    for(let i=0;i<2;i++){
+      const j=76+4*i, side=i?1:-1;
+      const phase=i ? t*0.202+0.29 : t*0.264+0.44;
+      const velocity=side*Math.sin(phase);
+      const x=0.5*aspect+side*(inner+(outer-inner)*0.5*(1-Math.cos(phase)));
+      U[j]=x;
+      U[j+1]=U[3]-(i?0.105:0.132)+0.004*Math.sin(phase+0.8*i);
+      U[j+2]=2*ease(-0.24,0.24,velocity)-1;
+      const sweep=i ? Math.sin(0.79*t+0.6) : -Math.sin(0.97*t+0.15);
+      U[j+3]=x+reach*(0.42*velocity+0.58*sweep);
+    }
+    // Move the boundary with the pair so either light can check the middle.
+    // Only the craft on the wake's side breaks off its regular sweep.
+    const split=(U[76]+U[80])*0.5;
+    const gap=Math.min(0.11*aspect,0.069);
+    const margin=Math.min(0.079*aspect,0.053);
+    for(let i=0;i<2;i++){
+      const j=76+4*i, side=i?1:-1;
+      const alert=U[59]*ease(0,0.13*aspect,side*(U[56]-split));
+      const track=U[j]+reach*Math.tanh((U[56]-U[j])/reach);
+      const aim=U[j+3]+(track-U[j+3])*alert;
+      U[j+3]=i ? Math.min(aspect-margin,Math.max(split+gap,aim))
+               : Math.max(margin,Math.min(split-gap,aim));
+    }
+  }
+
   function fill(st, t, w, h, scr, ptr, still) {
     var m = st.mobile;
     U[0] = w; U[1] = h; U[2] = still ? 40 : t; U[3] = st.hz;
@@ -300,6 +333,8 @@
     // Keep the flight path clear of the crown on portrait displays.
     if(m) U[46]*=1-ease(-1.8,0.3,age)*(1-ease(7.4,10.3,age))*(strike?1:0);
     U[64]=options.wind; U[65]=options.wire?1:0; U[66]=still?0:1;
+    if(U[52]>0)patrol(t,aspect);
+    else U.fill(0,76);
     return U;
   }
   window.FLDesert = { fill, spine, buildSurface, indices, buildBike, cycle };
@@ -319,6 +354,7 @@ struct U {
   env: vec4f,
   jaw: vec4f, // projected mouth x, height, depth and capture progress
   ride: vec4f, // bike pitch, throat travel, lift above chord and scale
+  west: vec4f, east: vec4f, // ship x, y, heading and searchlight target x
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -395,13 +431,6 @@ fn hauler(q:vec2f,L:vec3f,sunC:vec3f,sky:vec3f,day:f32)->vec4f {
   col+=light*(0.08+0.11*max(0.0,v))*(1.0-smoothstep(0.002,aa+0.006,abs(mouth-0.099)));
   col*=1.0-0.16*(1.0-smoothstep(0.002,0.008+aa,abs(mouth-0.111)));
   return vec4f(col*mask,mask);
-}
-
-fn patrolPosition(fi:f32,pp:f32,t:f32)->vec2f {
-  let aspect=u.a.x/u.a.y;
-  // Fixed lanes leave clearance even when the carrier is invisible.
-  let y=u.a.w-0.13+0.018*fi;
-  return vec2f((0.24+0.52*fi+0.172*sin(pp))*aspect,y+0.0015*sin(t*0.41+fi));
 }
 
 // How far the burrower lifts the middle dunes at x: a swell ahead of the head, a long rolling trail behind it.
@@ -676,35 +705,26 @@ fn layer(col: vec3f, X: f32, y: f32, h: f32, hl: f32, hr: f32, e: f32, sunP: vec
     c=mix(c,lc,smoothstep(h3-edgeAA,h3,y));
   }
 
-  // night patrol: two small craft search low over the dunes, one over each half. Each searchlight is a dusty shaft through the air
-  // that ends where it meets the sand, in a pool of light that lies flat on the middle dunes.
+  // Night patrol. Aim directly at the moving ridge under each assigned target.
   if (u.ex.x > 0.001) {
     for (var i = 0; i < 2; i++) {
       let fi = f32(i);
-      // each keeps to its own half of the desert, working back and forth across it, light leading the way, and
-      // stays below the hauler while it is overhead
-      let pp = t * (0.07 - 0.015 * fi) + 1.0 + 2.3 * fi;
-      let vel = cos(pp);
-      let cp=patrolPosition(fi,pp,t);
-      let dir=2.0*smoothstep(-0.10,0.10,vel)-1.0;
-
+      let craft=select(u.west,u.east,i==1);
+      let cp=craft.xy;
+      let dir=craft.z;
       let r = vec2f(X, y) - cp;
-      let alert = max(u.wm.w,u.rd.z);
-      let ang = mix(sin(t*0.5+fi*1.7)*0.42+vel*0.25, atan2(u.wm.x-cp.x,b2-0.09-cp.y),alert);
-      let bd = vec2f(sin(ang), cos(ang));
-      var L = (b2 - 0.04 - cp.y) / bd.y;
-      let gy = dune(cp.x + bd.x * L + o2, b2, 0.11, 0.6, 7.0) + 0.035;
-      L = (gy - cp.y) / bd.y;
-      let hp = cp + bd * L;
+      let hp=vec2f(craft.w,ridgeAt(craft.w)+0.029);
+      let L=length(hp-cp);
+      let bd=(hp-cp)/L;
       let along = dot(r, bd);
       let perp = abs(r.x * bd.y - r.y * bd.x);
-      let wdt = 0.005 + along * 0.15;
+      let wdt = 0.005 + max(0.0,along) * 0.15;
       let dust = 0.6 + 0.4 * fbm(vec2f(X * 9.0 - t * 0.4, y * 9.0 + t * 0.1));
-      let shaft = smoothstep(wdt, wdt * 0.15, perp) * step(0.0, along) * smoothstep(L * 1.03, L * 0.88, along) * (0.3 + 0.7 * exp(-along * 5.0)) * dust;
+      let shaft = (1.0-smoothstep(wdt*0.15,wdt,perp))*step(0.0,along)*(1.0-smoothstep(L*0.88,L*1.03,along))*(0.3+0.7*exp(-along*5.0))*dust;
       c += vec3f(0.7, 0.82, 1.0) * shaft * 0.24 * u.ex.x;
-      let rx = 0.012 + L * 0.16;
+      let rx = min(0.09*aspect,0.012 + L * 0.16);
       let pq = (vec2f(X, y) - hp) / vec2f(rx * 1.3, rx * 0.36);
-      let onMid = smoothstep(h2 - 0.002, h2 + 0.004, y) * smoothstep(h3 + 0.002, h3 - 0.004, y);
+      let onMid = smoothstep(h2 - 0.002, h2 + 0.004, y) * (1.0-smoothstep(h3 - 0.004, h3 + 0.002, y));
       let grainy = 0.9 + 0.1 * fbm(vec2f(X * 40.0, y * 90.0));
       c += vec3f(0.76, 0.6, 0.42) * vec3f(0.85, 0.92, 1.0) * exp(-dot(pq, pq) * 1.5) * 1.35 * grainy * onMid * u.ex.x;
       c += vec3f(0.7, 0.82, 1.0) * exp(-dot(pq, pq) * 0.3) * 0.045 * ground * u.ex.x;
@@ -817,15 +837,12 @@ fn breachOrigin()->f32 {
   var size=vec3f(1); var unit=0.016; var rot=0.0; var bank=0.0;
   var dir=1.0; var opacity=1.0; var depth=0.5;
   var paint=vec3f(0.31,0.26,0.22); var lamp=0.0;
-  let alert=max(u.wm.w,u.rd.z);
   {
     let fi=f32(i/12u); let j=i%12u;
-    let pp=t*(0.07-0.015*fi)+1.0+2.3*fi;
-    let yaw=2.0*smoothstep(-0.10,0.10,cos(pp))-1.0;
-    dir=1.0;
-    anchor=patrolPosition(fi,pp,t);
-    bank=sin(pp)*0.042+alert*0.015; opacity=u.ex.x;
-
+    let craft=select(u.west,u.east,fi>0.5);
+    let yaw=craft.z;
+    anchor=craft.xy;
+    bank=-yaw*0.038; opacity=u.ex.x;
 
     if(j<8u){
       let s=select(-1.0,1.0,j%2u==0u);
