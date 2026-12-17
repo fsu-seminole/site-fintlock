@@ -31,7 +31,7 @@ for(const [width,height] of [[320,640],[390,844],[650,834],[360,475],[820,520],[
    assert(headX>0.075 && headX<width/height-0.075);
    if(u[63]>=2.12)assert(!u[61]);
    if(u[63]<1.9)assert.equal(u[61],1);
-   assert(Math.abs(u[54]-(state.mobile?0.76:1))<1e-6);
+   assert(Math.abs(u[54]-(state.mobile?0.60:1))<1e-6);
    if(state.mobile) assert.equal(u[46],0);
    if(t<20)hold++;
    peak=Math.max(peak,dy);
