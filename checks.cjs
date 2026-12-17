@@ -76,6 +76,13 @@ assert.equal(w.FLDesert.indices.length%3,0);
 state.mobile=false;
 console.log(n,'finite frames, reduced motion, syntax and IDs OK');
 const shader=read('desert.js');
+// Both distant layers must fully replace the sky by the time they reach the crest.
+assert(shader.includes('c=mix(c,farSand,farCover)'));
+assert(shader.includes('c=mix(c,hillSand,hillCover)'));
+for(const h of ['distant','foothill','h1','h2','h3']){
+ assert(shader.includes('smoothstep('+h+'-edgeAA,'+h+',y)'));
+}
+assert.equal(shader.match(/\* skyMask;/g).length,2,'Mask both bloom and flare');
 assert(!shader.split('fn patrolPosition(')[1].split('}')[0].includes('u.fr'));
 assert(shader.includes('hullAxis*portStation/dot(hullAxis,hullAxis)'));
 assert(!shader.includes('sign(X-sunP.x)'));
@@ -105,6 +112,23 @@ for(const [width,height] of [[360,472],[390,844],[1440,720],[2560,720]]){
      if(age>1.55 && age<2.62) assert.equal(u[71],1);
    }
    assert.equal(depth,1);
+   // Measure across the moving rim in 3D so the dive angle cannot mimic a bite.
+   function span(age){
+     const u=w.FLDesert.fill(state,40*pass+5+age,width,height,0,0,false);
+     const v=w.FLDesert.buildSurface(u);
+     function diameter(j){
+       const i=(68*65+j)*6;
+       return Math.hypot(...[0,1,2].map(k=>v[i+k]-v[i+32*6+k]));
+     }
+     return [diameter(0),diameter(16)];
+   }
+   const open=span(2),closing=span(2.3),held=span(2.66),relaxed=span(3.7);
+   for(let axis=0;axis<2;axis++){
+     assert(open[axis]>closing[axis] && closing[axis]>held[axis]);
+     assert(held[axis]>0.45*open[axis] && held[axis]<0.75*open[axis]);
+     assert(relaxed[axis]>0.8*open[axis] && relaxed[axis]<open[axis]);
+   }
+   assert(held[0]/open[0]<held[1]/open[1],'Top and bottom should draw in more');
  }
  const escape=w.FLDesert.fill(state,47,width,height,0,0,false);
  assert.equal(escape[63],-100);assert.equal(escape[73],0);assert.equal(escape[61],1);
