@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- One-link picture evidence on the owner's laptop (WebGPU or WebGL2): loads the game in a frame with a route replay and '-evid<set>' (js/evidence.js), one Copy result at the end; tools/evidencedecode.mjs reads it. docs/world/EVIDENCE-18DEC.md. On the test site as evidence.html (one line in tools/site.sh). -->
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Gridless picture test</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0d10;color:#e8eaed;font:15px/1.4 system-ui,sans-serif;overflow:hidden}
+#g{position:fixed;inset:0;width:100%;height:100%;border:0}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:rgba(0,0,0,.78);z-index:5;display:flex;gap:16px;align-items:center}
+#prog{flex:1;height:6px;background:#2a2e35;border-radius:3px;overflow:hidden}#prog i{display:block;height:100%;width:0;background:#ff5a36}
+#res{position:fixed;inset:0;z-index:9;background:#0b0d10;display:none;align-items:center;justify-content:center}
+#card{max-width:640px;padding:28px}h1{font-size:26px;margin:0 0 10px}
+button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a36;color:#fff;cursor:pointer}textarea{width:100%;height:120px;background:#14171c;color:#9aa3ad;border:1px solid #2a2e35;margin-top:12px;font:12px monospace}
+</style></head><body>
+<iframe id="g" allow="fullscreen"></iframe>
+<div id="bar"><span id="msg">Starting…</span><div id="prog"><i></i></div></div>
+<div id="res"><div id="card"><h1 id="h"></h1><p id="p"></p><button id="copy">Copy result</button> <span id="ok"></span><textarea id="txt" readonly></textarea></div></div>
+<script type="module">
+// One-link picture evidence (docs/world/EVIDENCE-18DEC.md): evidence.html?set=grass|shimmer|shadow|night|all [&q=low|high]
+// [&t=token1,token2: extra game tokens on every load] [&dry=1: Low only, for a quick check]. Each load replays a recorded
+// route ('-route<name>') with '-evid<set>' (js/evidence.js), read-only for the save ('-rosave'), then the next load; at the
+// end one Copy result (text with metrics and small JPEG thumbnails; tools/evidencedecode.mjs turns it into pictures).
+// No game code in this page.
+const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SETS = { grass: { route: 'summit', tod: 14, secs: 70 }, shimmer: { route: 'neonin', tod: 14, secs: 45 }, shadow: { route: 'summit', tod: 17, secs: 70 }, night: { route: 'neonin', tod: 22, secs: 45 } };
+const LOAD_S = 60, CAP = 420000; // seconds a load takes before the drive starts (load, world, the route's wait), result size cap (characters)
+const want = (Q.get('set') || 'grass').toLowerCase(), names = want === 'all' ? Object.keys(SETS) : want.split(',').filter((n) => SETS[n]);
+const tiers = Q.get('dry') === '1' ? ['low'] : Q.get('q') ? [Q.get('q').toLowerCase()].filter((q) => ['low', 'med', 'high'].includes(q)) : ['low', 'high'];
+const extra = (Q.get('t') || '').split(',').map((t) => t.trim().replace(/[^a-z0-9.]/gi, '')).filter(Boolean);
+const loads = names.flatMap((n) => tiers.map((q) => ({ set: n, q, ...SETS[n] })));
+const total = loads.reduce((s, l) => s + LOAD_S + l.secs + 15, 0), mins = Math.max(1, Math.round(total / 60));
+const g = $('g'), msg = $('msg'), bar = $('prog').firstChild, t0 = performance.now();
+const head = [`GRIDLESS-EVIDENCE v1`, `sets ${names.join(',') || '(none)'} · tiers ${tiers.join(',')} · extra tokens ${extra.join(',') || 'none'} · ${loads.length} loads · planned about ${mins} min · ${new Date().toISOString()}`, `page ${location.href.replace(/^https?:\/\/[^/]+/, '')} · ${navigator.userAgent}`];
+async function run() {
+  if (!loads.length) return finish(['no such set: ' + want], {});
+  msg.textContent = `Picture test, about ${mins} min. Leave this tab in front and do not touch the keys.`; await sleep(4000);
+  const lines = [...head], thumbs = {};
+  for (const [i, L] of loads.entries()) {
+    const toks = [`tod${L.tod}`, `q${L.q}`, 'rosave', 'nodyn', 'serata', `route${L.route}`, 'rtwait8', 'rtpasses1', `evid${L.set}`, ...extra];
+    lines.push('', `== load ${i + 1} of ${loads.length}: ${L.set}, ${L.q}, route ${L.route}, tod ${L.tod}`);
+    g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + '#drive-atlas-' + toks.join('-');
+    const lt = performance.now(), lim = (LOAD_S + L.secs) * 1000 * 4 + 120000; let E = null, w = null;
+    while (performance.now() - lt < lim) {
+      try { w = g.contentWindow; E = w.__evid; } catch (e) { E = null; }
+      const done = loads.slice(0, i).reduce((s, l) => s + LOAD_S + l.secs + 15, 0) + Math.min(LOAD_S + L.secs, (performance.now() - lt) / 1000);
+      bar.style.width = Math.min(100, (100 * done) / total) + '%'; msg.textContent = `Load ${i + 1} of ${loads.length} (${L.set}, ${L.q}): ${E ? (E.state === 'driving' ? `${E.lines.length ? E.lines.filter((l) => /^stop/.test(l)).length + ' stops taken' : 'waiting for the drive'}` : E.state) : 'loading'} · about ${Math.max(1, Math.round((total - done) / 60))} min left`;
+      if (E && E.state !== 'driving') break; await sleep(1000); }
+    if (!E) lines.push('the game did not start the picture module (no window.__evid)');
+    else { lines.push(...(E.text !== undefined ? E.text : E.lines.join('\n') + '\n(timed out while driving)').split('\n')); if (E.error) lines.push('error: ' + E.error);
+      for (const [k, v] of Object.entries(E.thumbs || {})) thumbs[`l${i + 1}-${L.set}-${L.q}-${k}`] = v; }
+    for (let k = 0; k < 40 && E && E.state === 'done'; k++) { try { if (w.__route && w.__route.done) break; } catch (e) { break; } msg.textContent = `Load ${i + 1} of ${loads.length}: waiting for the route's own verdict`; await sleep(1000); } // the drive ends a little after the last stop
+    try { const R = w.__route; lines.push('route: ' + (!R ? 'no replay' : !R.done ? 'still driving (' + R.state + ')' : R.runs.map((r) => `pass ${r.n} ${r.ok ? (r.full ? 'OK' : 'ended early') : 'REJECTED: ' + r.why}${r.hidden ? ' (tab hidden)' : ''}`).join(' · '))); } catch (e) { /* no report */ }
+    try { const er = (w.__errs || []).slice(-4).map((e) => String(e).slice(0, 200)); lines.push(`page errors: ${(w.__errs || []).length}${er.length ? ' · ' + er.join(' | ') : ''}`); } catch (e) { /* none */ }
+  }
+  g.src = 'about:blank'; finish(lines, thumbs);
+}
+function finish(lines, thumbs) {
+  lines.push('', `took ${Math.round((performance.now() - t0) / 60000)} min`);
+  let T = Object.entries(thumbs), txt = '';
+  for (;;) { // over the cap: every other crop thumbnail goes first, then every other whole-picture one
+    txt = lines.join('\n') + '\n\nTHUMBS ' + JSON.stringify(Object.fromEntries(T)) + '\n'; if (txt.length <= CAP || !T.length) break;
+    const c = T.filter(([k]) => !/-view$/.test(k)), drop = new Set((c.length ? c : T).filter((_, k, a) => k % 2 === 1 || a.length === 1).map(([k]) => k)); T = T.filter(([k]) => !drop.has(k)); }
+  if (T.length < Object.keys(thumbs).length) lines.push(`(${Object.keys(thumbs).length - T.length} thumbnails left out to keep the text under ${Math.round(CAP / 1000)} KB)`), (txt = lines.join('\n') + '\n\nTHUMBS ' + JSON.stringify(Object.fromEntries(T)) + '\n');
+  window.__evidenceResult = txt; try { localStorage.setItem('gridless-evidence-last', txt); } catch (e) { /* too big for storage: the Copy below still has it */ }
+  $('bar').style.display = 'none'; $('res').style.display = 'flex'; $('h').textContent = 'Picture test finished';
+  $('p').textContent = `Press Copy result and paste it back (${Math.round(txt.length / 1024)} KB of text).`; $('txt').value = txt.slice(0, 4000) + (txt.length > 4000 ? '\n…' : '');
+  $('copy').onclick = () => { const fb = () => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* none */ } ta.remove(); };
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(fb).finally(() => { $('ok').textContent = 'Copied'; }); };
+}
+run();
+</script>
+</body></html>

@@ -67,8 +67,25 @@ window.__benchLast = (() => {
     if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { clearInterval(iv); store({ suite: 'bench.html' + location.search, build: '?', done: true, n: 1, of: 1, text: ta.value }); reshow(r); } }, 2000); }
   return { store, read, label, reshow, isTop, only: ONLY };
 })();
+// One bench session at a time in this browser (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md): two bench tabs would measure
+// each other. The page the owner opened (a suite, or a single test opened as its own page) holds the Web Lock
+// 'gridless-bench-session' from before its first load until its result shows; a second one waits ("queued") and starts
+// when the first ends (or its tab is closed: the browser drops the lock). A step page inside a suite's frame does not ask
+// (its suite holds it). ready: resolves when this page may load the game, with '' or a note for the report.
+window.__benchSession = (() => {
+  const Q = new URLSearchParams(location.search), isTop = (() => { try { return window.top === window; } catch (e) { return false; } })();
+  if (!isTop || Q.get('last') === '1') return { ready: Promise.resolve(''), release() {}, isTop };
+  const L = navigator.locks; if (!L || !L.request) return { ready: Promise.resolve('no Web Locks here: a second bench tab would not be held off'), release() {}, isTop };
+  let rel = null; const hold = new Promise((r) => { rel = r; }), S = { queued: false, held: false, isTop, release: () => { if (rel) rel(); rel = null; } };
+  S.ready = new Promise((res) => { L.request('gridless-bench-session', { ifAvailable: true }, (lk) => {
+    if (lk) { S.held = true; res(''); return hold; }
+    S.queued = true; const m = document.getElementById('msg'); if (m) m.textContent = 'Waiting: another bench test is running in another tab of this browser. This one starts by itself when that one ends.';
+    L.request('gridless-bench-session', () => { S.held = true; res('queued: this run waited for another bench session in this browser to end'); return hold; }); return null; }); });
+  const iv = setInterval(() => { const r = document.getElementById('res'); if (r && r.style.display && r.style.display !== 'none') { clearInterval(iv); S.release(); } }, 1000); // the result shows: the next session may start
+  return S;
+})();
 </script>
-<script>if (!new URLSearchParams(location.search).get('suite') && !(window.__benchLast || {}).only) { // (?last=1: only the stored result, above) // bench.html?suite=...: the suite script below runs instead
+<script>if (!new URLSearchParams(location.search).get('suite') && !(window.__benchLast || {}).only) (window.__benchSession ? window.__benchSession.ready : Promise.resolve('')).then((SESSION) => { // (v4: after this browser's other bench session, if one runs) // (?last=1: only the stored result, above) // bench.html?suite=...: the suite script below runs instead
 // One-click A/B/A/B frame-rate test (HANDBOOK §3): same spot, pinned time, nodyn, settle, median of 8 readings.
 // bench.html?t=<token>&spot=<spot>&settle=<s>[&tod=<hour>]   e.g. bench.html?t=roadmerge, bench.html?t=bloom3&spot=neon&tod=22
 const Q = new URLSearchParams(location.search), TOKS = (Q.get('t') || 'roadmerge').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')).filter(Boolean), TOK = TOKS.join(', '), SPOT = (Q.get('spot') || 'ashby').replace(/[^a-z0-9]/gi, '');
@@ -242,12 +259,33 @@ const SRX = (() => {
   const medNR = (a) => { const b = a.filter((x) => !Number.isNaN(x)).sort((x, y) => (x === y ? 0 : x < y ? -1 : 1)), n = b.length; if (!n) return NaN; if (n % 2) return b[n >> 1]; const lo = b[n / 2 - 1], hi = b[n / 2]; return fin(lo) && fin(hi) ? (lo + hi) / 2 : lo === hi ? lo : fin(lo) ? hi : fin(hi) ? lo : NaN; };
   // what a switch reports back in the game's record; '' = it ran, '~...' = cannot be told from this record, else why not.
   // A token without an entry can only be shown as read by the game
-  const twWhy = (s) => { const t = s.active.treeworker; return !t || !t.on ? 'the game did not start the tree worker' : t.failed ? 'the worker failed: ' + t.failed : ''; };
+  const twWhy = (s) => { const t = s.active.treeworker; if (!t && s.active.forest === false) return '~the tree worker had not reported when the record ended (the forest step did not end inside it)'; // (v5: a record cut before the worker's report cannot tell)
+    return !t || !t.on ? 'the game did not start the tree worker' : t.failed ? 'the worker failed: ' + t.failed : ''; };
   const READ = {
+    srattr: (s) => (s.attr ? '' : 'the record carries no attribution'), // (18 Dec, docs/perf/HITCH-18DEC.md: the gap attribution is in the record itself)
     // (16 Dec, plan 2) a tree-worker load counts only if the variants AND the placement came from the worker (v 3 records say; an older record: anything used)
     treeworker: (s) => { const w = twWhy(s); if (w) return w; const t = s.active.treeworker; if (t.both === undefined) return t.used ? '' : s.active.forest === false ? '~the forest was not built before the record ended' : 'the forest used nothing from the worker';
-      return t.both ? '' : (s.active.forest === false && !t.variants ? '~' : '') + 'not a full worker load (' + (t.reason || 'used: ' + (t.used || 'nothing')) + ')'; },
-    twbake: (s) => twWhy(s) || (s.active.treeworker.earlyBakeMs == null ? 'the atlas was not baked behind the loading screen' : ''),
+      return t.both ? '' : (s.active.forest === false && !t.failed && !t.gameReason ? '~' : '') + 'not a full worker load (' + (t.reason || 'used: ' + (t.used || 'nothing')) + ')'; }, // (v5: a record that ended before the forest cannot show the placement: '~', not INVALID, unless the worker failed or the game reported a fallback)
+    // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md C) '-twbake' implies '-treeworker': a full worker load (variants AND placement, no fallback) and the early bake
+    twbake: (s) => { const w = READ.treeworker(s); if (w && w[0] !== '~') return w; if (!s.active.treeworker) return w; return s.active.treeworker.earlyBakeMs == null ? 'the atlas was not baked behind the loading screen' : w; },
+    // (v5 C) '-treepipes' (implies '-twbake', so '-treeworker'): its stand-ins must be seen drawn by the renderer (js/look.js counts
+    // onAfterRender), and all of it before the forest's first draw; a proof without these counts cannot be told from this record
+    treepipes: (s) => { const P = s.active.proof && s.active.proof.treepipes, d = P && P.detail && typeof P.detail === 'object' ? P.detail : null, R = d && d.render;
+      if (!P) return '~no treepipes proof in the record (the stand-ins had not been drawn when it ended, or a build without them)';
+      if (!R || typeof R !== 'object') return '~no stand-in render counts (a record from before 19 Dec): not known whether the renderer drew them';
+      if (!(R.drawn > 0) || !(R.calls > 0)) return `conflicting evidence: the proof says active but the renderer drew ${R.drawn == null ? '?' : R.drawn} of ${R.objects == null ? '?' : R.objects} stand-ins (${R.calls == null ? '?' : R.calls} draws)`;
+      // (v6, docs/review/V6-BENCH-19DEC.md C) a WebGPU experiment: the record's own renderer API (and the forest proof's) must be
+      // WebGPU, not the mere presence of GPUDevice; finite, ordered stand-in times; the forest's first RENDER as js/look.js records
+      // it (onAfterRender on the forest's meshes), not the first frame that saw the group attached
+      const F = d.forestFirstDraw, api = [s.I && s.I.api, s.ident && s.ident.api, F && F.api].filter(Boolean);
+      if (!api.length) return '~the renderer API is not in the record: not scored';
+      if (api.some((a) => a !== 'WebGPU')) return `~the renderer is ${[...new Set(api)].join(' / ')}, not WebGPU (the early pipelines are a WebGPU experiment): not scored`;
+      if (!fin(R.firstAt) || !fin(R.lastAt)) return '~the stand-ins\' render times are missing or not numbers (firstAt ' + R.firstAt + ', lastAt ' + R.lastAt + '): their order against the forest is not known';
+      if (R.firstAt > R.lastAt) return `conflicting evidence: the stand-ins' first render (${R.firstAt} ms) is after their last (${R.lastAt} ms)`;
+      if (!F || F.at == null) return '~the forest\'s first draw was not recorded: the order of stand-ins and forest is not known';
+      if (F.how !== 'onAfterRender') return '~the forest time is an attachment observation (the first frame that saw the forest in the scene, a proof from before 19 Dec v6), not a recorded forest render';
+      if (typeof F.at !== 'number' || !fin(F.at)) return '~the forest\'s first render time is not a number (' + F.at + ')';
+      return R.lastAt >= F.at ? `stand-ins drawn until ${R.lastAt} ms, the forest was drawn from ${F.at} ms: not before the forest` : ''; },
     // (16 Dec, plan 3) twin nodes: supported revision, shares above 0, no fallback, clean owner checks ('-twinnodesdbg')
     twinnodes: (s) => { const n = s.active.twinnodes; if (n === undefined) return '~reports nothing back (a record from before 16 Dec)'; if (!n) return 'switch not verified: no counters (window.__twinnodes missing)';
       const bad = []; if (n.supported !== true || n.off) bad.push((n.supported == null && !n.off ? 'supported not reported' : 'off' + (n.off ? ': ' + n.off : ''))); if (n.rev !== '186') bad.push('three r' + (n.rev == null ? '?' : n.rev) + ', not r186'); if (!(n.shares > 0)) bad.push('shares ' + (n.shares == null ? 'not reported' : n.shares)); if (n.fallbacks !== 0) bad.push(n.fallbacks == null ? 'fallbacks not reported' : n.fallbacks + ' fallbacks' + (n.why ? ' (' + n.why + ')' : '')); // (lead, 16 Dec: verified = supported, r186, shares above 0, no fallback; declined above 0 is normal)
@@ -256,22 +294,86 @@ const SRX = (() => {
     // '-twinnodes-twinnodesdbg' (its own load, never a timing load): instance checks ran, twins were drawn with instances, no mismatch
     twinnodesdbg: (s) => { const n = s.active.twinnodes, d = n && n.dbg; if (!d) return 'switch not verified: no debug counts'; const bad = []; if (!(d.checked > 0)) bad.push('checked ' + d.checked); if (!(d.twinDrawsWithInstances > 0)) bad.push('twin draws with instances ' + d.twinDrawsWithInstances); if (d.curBad || d.prevBad || d.countBad) bad.push(`curBad ${d.curBad}, prevBad ${d.prevBad}, countBad ${d.countBad}`);
       return bad.length ? 'switch not verified: ' + bad.join(', ') : ''; },
+    // (v5 F) '-buildorderold' (the solid gate off, the old build order; a controlled diagnostic only): read back from the gate's own stats
+    buildorderold: (s) => (!s.gate ? '~the record has no solid-gate stats' : s.gate.on === false ? '' : 'the solid gate was on (held ' + s.gate.heldFrames + ' frames)'),
     ss4budget: (s) => (s.ss4 ? '' : 'no budget counts'), startslice4: (s) => (s.ss4 ? '' : 'no budget counts'), cardhull: (s) => (s.cardhull ? '' : 'no cardhull stats'), cardhull1: (s) => (s.cardhull ? '' : 'no cardhull stats') };
+  // (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) the activity proof registry: a switch's own code sets window.__proof[token] =
+  // { active: true | false, detail: 'what it did' } once it has (or has not) acted; js/startrec.js and js/routerec.js copy the
+  // registry into their records (s.active.proof). A token is ACTIVE when its proof (or its read-back above) says so, INVALID when
+  // either says it did not act, NOT VERIFIED when neither exists. Only ACTIVE arms (and the game as it is) get a verdict.
+  const proofOf = (s, tk) => { const P = s.active && s.active.proof; return P && Object.prototype.hasOwnProperty.call(P, tk) ? P[tk] : null; };
+  // (v5 D) a proof's detail as text: a string as it is, an object flattened to 'key value · a.b value' (bounded), so no '[object Object]'
+  const flat = (d, max = 400) => { if (d == null || d === '') return ''; if (typeof d !== 'object') return String(d).slice(0, max); const o = [];
+    const walk = (x, k, dep) => { if (o.length > 40) return; if (x && typeof x === 'object' && !Array.isArray(x) && dep < 3) { for (const [kk, v] of Object.entries(x)) walk(v, k ? k + '.' + kk : kk, dep + 1); return; }
+      o.push(k + ' ' + (Array.isArray(x) ? '[' + x.slice(0, 6).map((v) => (v && typeof v === 'object' ? '{…}' : String(v))).join(', ') + (x.length > 6 ? ', …' : '') + ']' : x && typeof x === 'object' ? '{…}' : String(x))); };
+    walk(d, '', 0); const t = o.join(' · '); return t.length > max ? t.slice(0, max) + ' …' : t; };
+  // (v5 C) a switch's own dependencies: the read-backs of what it implies must hold too, whatever the address carried
+  const IMPLIES = { treepipes: ['twbake', 'treeworker'], twbake: ['treeworker'] };
   const act = (v, s) => { if (!s || !s.active) return { st: '?', t: 'not reported (a game build from before 15 Dec)' }; if (!v) return { st: 'baseline', t: 'the game as it is (no switch)' };
-    const bad = [], un = []; for (const tk of v.split('-')) { if (s.active.tokens && !s.active.tokens.includes(tk)) { bad.push(tk + ': not in the address the game read'); continue; } const f = READ[tk]; if (!f) { un.push(tk + ' reports nothing back'); continue; } const why = f(s); if (why && why[0] === '~') un.push(tk + ': ' + why.slice(1)); else if (why) bad.push(tk + ': ' + why); }
-    return bad.length ? { st: 'INVALID', t: 'INVALID, switch not active (' + bad.join('; ') + ')' } : un.length ? { st: 'unverified', t: `read by the game, not proven active (${un.join('; ')})` } : { st: 'ACTIVE', t: 'ACTIVE (read back from the game)' }; };
+    const bad = [], un = []; for (const tk of v.split('-')) { if (s.active.tokens && !s.active.tokens.includes(tk)) { bad.push(tk + ': not in the address the game read'); continue; }
+      const f = READ[tk], pr = proofOf(s, tk), why = f ? f(s) : null;
+      if (pr && !pr.active) bad.push(tk + ': its proof says it did not act' + (pr.detail ? ' (' + flat(pr.detail, 160) + ')' : ''));
+      if (why && why[0] !== '~') bad.push(tk + ': ' + why);
+      // (v5 C) a read-back that cannot tell ('~') is not overruled by a positive proof for a switch with dependencies: the proof alone is not enough
+      if (!pr && !f) un.push(tk + ': no activity proof (window.__proof.' + tk + ' missing)'); else if ((!pr || IMPLIES[tk]) && why && why[0] === '~') un.push(tk + ': ' + why.slice(1) + (pr && pr.cut ? ' (the record\'s copy of the proof was TRUNCATED)' : ''));
+      for (const dep of IMPLIES[tk] || []) { if (v.split('-').includes(dep)) continue; const w = READ[dep](s); if (w && w[0] !== '~') bad.push(`${tk}: implies -${dep}, which did not hold (${w})`); else if (w) un.push(`${tk}: implies -${dep}: ${w.slice(1)}`); } }
+    return bad.length ? { st: 'INVALID', t: 'INVALID, switch not active (' + bad.join('; ') + ')' } : un.length ? { st: 'NOT VERIFIED', t: `NOT VERIFIED, read by the game but not proven active (${un.join('; ')})` } : { st: 'ACTIVE', t: 'ACTIVE (' + v.split('-').map((tk) => { const pr = proofOf(s, tk); return pr ? tk + ': ' + (flat(pr.detail, 160) || 'proof active') : tk + ': read back'; }).join('; ') + ')' }; };
+  const verified = (st) => st === 'ACTIVE' || st === 'baseline';
+  // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md A) the identity of every measured load (js/startrec.js identOf: build, the world's
+  // bake key, route and recording (file and content hash), car, graphics API, tier). Loads compared in one experiment must agree in
+  // all of it; a load without it is not valid. identCheck marks each record (r.identWhy, read by loadState) and returns its lines.
+  // o.xworld: an explicit cross-world diagnostic: the world and the recording may differ BETWEEN arms (each arm must agree in
+  // itself), the rest must match; it is labelled and never gets a verdict.
+  const IDF = ['build', 'world', 'route', 'recording', 'car', 'api', 'tier'], IDNEED = ['build', 'world', 'car', 'api', 'tier'];
+  const idv = (I, k) => (k === 'recording' ? (I.recording ? I.recording.file + '#' + (I.recording.hash || '?') : 'none') : I[k] == null ? null : String(I[k]));
+  // (v6, docs/review/V6-BENCH-19DEC.md A) agreement is not presence: in route mode (o.route = the route asked for) the route, the
+  // recording file and its content hash must be there in every load, and the route must be the one asked for; a start-only
+  // record has route 'none' and no recording, which is right for it
+  const idMissing = (I, o = {}) => (!I || typeof I !== 'object' ? ['all'] : IDNEED.filter((k) => !I[k]).concat((o.route || (I.route && I.route !== 'none')) && !(I.recording && I.recording.file && I.recording.hash) ? ['recording'] : [], o.route && (!I.route || I.route === 'none') ? ['route'] : []));
+  // (v6 A) a concrete build: the bundle's ?v= key (tools/site.sh). 'game.min.js (no ?v= key ...)', 'source modules (...)' or
+  // 'unknown' (a local or unkeyed capture) can agree in every load and still be two different builds: such a run is a labelled
+  // DIAGNOSTIC (the loads print and count) and never gets a verdict or a ranking
+  const keyedBuild = (b) => /\?v=[\w.-]+$/.test(String(b || ''));
+  function identCheck(rows, o = {}) { const M = rows.filter((r) => r.round !== 'warm-up' && r.res), L = [], cross = !!o.xworld, key = (r) => r.arm || r.v || '';
+    const ref = {}; for (const r of M) { r.identWhy = []; const I = r.res.ident, miss = idMissing(I, o); if (miss.length) { r.identWhy.push('identity-missing'); r.identMiss = miss; continue; }
+      const k = cross ? key(r) : ''; if (!ref[k]) ref[k] = I; }
+    const base = ref[''] || ref.A || Object.values(ref)[0], diff = [];
+    for (const r of M) { if (r.identWhy.length) continue; const I = r.res.ident;
+      for (const f of IDF) { const per = cross && (f === 'world' || f === 'recording'), R = per ? ref[key(r)] : base; if (idv(I, f) !== idv(R, f)) { r.identWhy.push('identity-mismatch'); diff.push(`${f}: ${name(r.v)}${r.pair ? ' #' + r.pair + r.arm : ''} ${idv(I, f)} vs ${idv(R, f)}`); } }
+      if (o.route && I.route !== o.route && !r.identWhy.includes('identity-mismatch')) { r.identWhy.push('identity-mismatch'); diff.push(`route: ${name(r.v)} #${r.round} replayed ${I.route}, the bench asked for ${o.route}`); } } // (v6 A)
+    const miss = M.filter((r) => r.identWhy.includes('identity-missing')), worlds = [...new Set(Object.values(ref).map((I) => idv(I, 'world')))];
+    if (base) L.push(`identity (v5): build ${idv(base, 'build')} · world ${cross ? worlds.join(' / ') : idv(base, 'world')} (the game expects ${base.expect || '?'}) · route ${idv(base, 'route')} · recording ${cross ? [...new Set(Object.values(ref).map((I) => idv(I, 'recording')))].join(' / ') : idv(base, 'recording')} · ${base.car} · ${base.api} · ${base.tier}${!diff.length && !miss.length ? ` · the same in all ${M.length} measured loads` : ''}`);
+    if (miss.length) L.push(`IDENTITY MISSING in ${miss.length} of ${M.length} loads (${miss.slice(0, 6).map((r) => name(r.v) + (r.pair ? ' #' + r.pair + r.arm : '') + ': ' + r.identMiss.join('/')).join('; ')}): those loads are not valid (a record from before 19 Dec, or no baked world seen)`);
+    if (diff.length) L.push(`IDENTITY MISMATCH across loads (${diff.length}): ${diff.slice(0, 8).join('; ')}${diff.length > 8 ? '; …' : ''} · loads from another build, world, recording, car, API or tier are not one experiment: no verdict${cross ? '' : ' (a deliberate comparison of two worlds: &xworld=1, a diagnostic without a verdict)'}`);
+    if (cross) L.push(`CROSS-WORLD DIAGNOSTIC (&xworld=1): the arms ran on ${worlds.length > 1 ? 'different worlds (' + worlds.join(' vs ') + ')' : 'one world (' + worlds[0] + ') although asked as cross-world'}; the differences below are shown for diagnosis only, no verdict`);
+    const unk = [...new Set(M.filter((r) => !r.identWhy.length && !keyedBuild(r.res.ident.build)).map((r) => String(r.res.ident.build)))];
+    if (unk.length) L.push(`UNKEYED BUILD (${unk.join(' / ')}): a local or unkeyed capture, not a tools/site.sh build with a ?v= key: two such builds cannot be told apart, so this run is a DIAGNOSTIC: the loads are printed and counted, no verdict and no ranking`);
+    // (v6 C2) the instrumentation each load carried (ident.instr, js/startrec.js; older records: none): arms that differ in it carry
+    // different costs, so the run gets no verdict (the same instrumentation in both arms, a symmetric diagnostic, is fine)
+    const ins = [...new Set(M.filter((r) => r.res.ident && typeof r.res.ident === 'object').map((r) => r.res.ident.instr || 'none'))];
+    if (ins.length > 1) L.push(`UNEQUAL INSTRUMENTATION across loads (${ins.join(' / ')}: ${M.filter((r) => r.res.ident && (r.res.ident.instr || 'none') !== 'none').map((r) => name(r.v) + (r.pair ? ' #' + r.pair + r.arm : '')).slice(0, 6).join(', ')} counted the GPU device's calls, the others did not): no verdict`);
+    return { L, cross, unkeyed: !!unk.length, unequal: ins.length > 1, ok: !diff.length && !miss.length }; }
   // one load: ok (responsive reached), NR (a valid record that never got there) or fail (why). resp: s from navigation,
   // Infinity for NR, NaN for a failed load. A failed load and an NR load both stay in every count
   const loadState = (r) => { const s = r.res; if (!s) return { st: 'fail', why: ['no-result'], sw: '?', swText: 'no result', resp: NaN };
     const a = act(r.v, s), why = []; if (r.hidden || s.hidden || s.hiddenAtStart) why.push('hidden-tab'); for (const c of s.fail || []) if (!why.includes(c)) why.push(c);
+    if ((r.errs || []).length) why.push('page-errors'); // (v4) an error in the game page during the load
+    if (s.gate && s.gate.letGo) why.push('solid-gate-let-go');
+    if (s.ctl5 && (/^cap/.test(s.ctl5.reason || '') || s.ctl5.valid === false)) why.push('ctl-cap-release'); // (v5 E) the game's control clock says the gate let the car go by its cap
+    { const m = idMissing(s.ident); if (m.length && !(r.identWhy || []).includes('identity-missing')) why.push('identity-missing'); for (const c of r.identWhy || []) if (!why.includes(c)) why.push(c); } // (v5 A) // (v4) the car was let go by the solid-world gate's cap, not because the solids were built
     if (a.st === 'INVALID') why.push('switch-not-active'); if (!s.tc) why.push('no-time-to-control (old record)'); if (r.cold && !(r.cold.on && r.cold.ok)) why.push('not-http-cold');
+    if (r.cold && r.cold.on) { const P = coldProof(r.cold, s); if (P.un.length || P.gone.length || !P.bundle || P.samePage) why.push('cold-unverified'); } // (v5 G; v6: server evidence for the bundle, a fresh page)
     const st = why.length ? 'fail' : s.tc.toResponsive ? 'ok' : 'NR';
     return { st, why, sw: a.st, swText: a.t, resp: st === 'ok' ? s.tc.toResponsive.nav : st === 'NR' ? Infinity : NaN, seen: s.tc && s.tc.toResponsive ? s.tc.toResponsive.nav : null }; };
   const tag = (L) => (L.st === 'ok' ? fx(L.resp) : L.st === 'NR' ? 'NR' : 'F(' + L.why.join('+') + ')' + (L.seen != null ? ' [' + fx(L.seen) + ' seen]' : ''));
   // the v3 lines of one load (after its v1 / v2 lines)
   function loadLines(r, s) {
     const L = [], c = s.tc || {}, P = c.primary, st = c.stable, sp = c.splashSrc, ch = s.chain, LS = loadState(r);
+    if (s.attr) { for (const g of s.attr.gaps) L.push('  gap ' + g); for (const t of s.attr.tasks) L.push('  task ' + t); if (!s.attr.wrapped) L.push('  srattr: no WebGPU device (WebGL2): GPU call counts and queue times not measured'); } // '-srattr' (js/startrec.js, docs/perf/HITCH-18DEC.md): the worst gaps attributed, the load steps inside the longest tasks
     if (P) L.push(`  v3 PRIMARY navigation to responsive: ${P.s != null ? fx(P.s) + ' s' : 'NR (' + (c.why || '?') + ')'}${P.s != null ? ' · the next 10 s: ' + (!st || !st.cov ? 'not recorded' : st.held === true ? `held (${st.fps} fps, ${st.comp} % of slots, longest gap ${st.gap} ms)` : st.held === false ? `BROKE (${st.why}${st.breakAt ? `; first gap over 100 ms: ${st.breakAt.ms} ms at ${fx(st.breakAt.nav)} s` : ''}; ${st.n100} gaps over 100 ms)` : `clean so far, not decided (${st.why}: ${st.fps} fps, longest gap ${st.gap} ms)`) : ''} · load: ${LS.st === 'fail' ? 'FAILED (' + LS.why.join(', ') + ')' : LS.st}${(s.flags || []).length ? ' · flags: ' + s.flags.join(', ') : ''}`);
+    if (s.gate) L.push(`  solid-world gate (car held after the splash until the static solids exist): held ${s.gate.heldFrames} frames, released at frame ${s.gate.releasedFrame == null || s.gate.releasedFrame < 0 ? 'NOT RELEASED' : s.gate.releasedFrame}${s.gate.waited != null ? ', waited (frames) ' + (typeof s.gate.waited === 'object' ? (Object.entries(s.gate.waited).map(([k, v]) => k + ' ' + v).join(', ') || 'nothing') : s.gate.waited) : ''}${s.gate.letGo ? ' · LET GO BY ITS CAP (' + s.gate.letGo + '): load not valid' : ''} · time to control above counts from navigation and includes the hold`);
+    if (s.ctl5) { const k = s.ctl5, t = (x) => (x == null ? null : fx(x) + ' s'); // (v5 E) the five control times, each its own
+      L.push(`  v5 control clock [${k.src}] (s from navigation): asked ${t(k.req) || 'never'}${k.reqHeld || k.reqSrc ? ' (' + [k.reqHeld ? 'inside the hold' : '', k.reqSrc || ''].filter(Boolean).join('; ') + ')' : ''} · gate released ${t(k.release) || 'never'} (${k.reason || '?'}${k.valid === false ? ': load not valid' : ''})${k.heldFrames != null && k.release != null ? ' after ' + k.heldFrames + ' held frames' : ''} · first command consumed by physics${k.src === 'window.__ctl' ? (k.applied == null ? ': never' : ' ' + t(k.applied)) : ': not reported by this build'} · first changed pose ${t(k.pose) || 'never'} · sustained response ${t(k.sustained) || 'NR'} (the bench's 2 s rule)${k.src === 'window.__ctl' ? ` · the game's own sustained ${t(k.sustainGame) || 'never'}${k.holds > 1 ? ` · ${k.holds} holds in the load` : ''}` : ''}`); }
     if (sp) L.push(`  v3 splash at its source (s from navigation): fade asked ${fx(sp.asked)}, faded ${fx(sp.faded)}, element removed ${fx(sp.removed)} (${sp.how}) · the frame loop noticed ${sp.noticeMs == null ? '?' : sp.noticeMs} ms after it was asked (the v2 clock's zero) · the splash element stayed ${sp.coverMs == null ? '?' : sp.coverMs} ms into the record`);
     if (ch) { const m = ch.ms || {}, ms = (x) => (x == null ? '?' : x + ' ms');
       L.push(`  v3 first control by serial [${ch.cls === 'auto' ? 'AUTO: ' + ch.src : ch.cls === 'key' ? 'KEY: ' + (ch.arrival.code || '?') : ch.cls === 'other' ? 'PLAYER, no key event' : 'none'}]: arrival ${ch.arrival.at == null ? 'unknown' : fx(ch.arrival.at, 3) + ' s'} (${ch.arrival.kind}) · handed to the car ${ch.applied ? fx(ch.applied.at, 3) + ' s (+' + ms(m.arrivalToApplied) + ', render serial ' + (ch.applied.ser == null ? '?' : ch.applied.ser) + ')' : 'never'} · changed pose ${ch.pose ? `in render serial ${ch.pose.ser} (car ${ch.pose.mm} mm on; render began +${ms(m.appliedToPose)}, handed to the GPU +${ms(m.appliedToSub)} after the control)` : 'never submitted'} · GPU completion of serial ${ch.sub ? ch.sub.ser : '?'}: ${ch.gpu.kind === 'missing' ? 'MISSING (' + ch.gpu.note + ')' : `+${ms(m.subToGpu)} after the hand-over [${ch.gpu.kind}; ${ch.gpu.note}]`} · completion callbacks while waiting: asked ${ch.cb.asked}, got ${ch.cb.got}, late ${ch.cb.late}, out of order ${ch.cb.outOfOrder} · no time here is when the frame was shown`); }
@@ -282,8 +384,25 @@ const SRX = (() => {
     if (r.round !== 'warm-up' && s.active) { const t = s.active.treeworker, n = s.active.twinnodes, want = (k) => !!r.v && r.v.split('-').includes(k);
       if (t && (t.on || want('treeworker'))) L.push(`  v3 tree worker: variants ${t.variants ? 'from the worker' : 'NOT from the worker'}, placement ${t.placement ? 'from the worker' : 'NOT from the worker'} · ${t.both ? 'a full worker load' : 'fallback: ' + (t.reason || '?')}`);
       if (n || want('twinnodes')) L.push('  v3 twin nodes: ' + (n ? `three r${n.rev == null ? '?' : n.rev}, supported ${n.supported == null ? '?' : n.supported}, shares ${n.shares == null ? '?' : n.shares}, owners ${n.owners == null ? '?' : n.owners}, fallbacks ${n.fallbacks == null ? '?' : n.fallbacks}, declined ${n.declined == null ? '?' : n.declined}${n.off ? ', off: ' + n.off : ''}${n.dbg ? ` · checks ${n.dbg.checked == null ? '?' : n.dbg.checked}, twin draws with instances ${n.dbg.twinDrawsWithInstances == null ? '?' : n.dbg.twinDrawsWithInstances}, curBad ${n.dbg.curBad}, prevBad ${n.dbg.prevBad}, countBad ${n.dbg.countBad}` : ''}` : 'no counters in this build') + (want('twinnodes') ? ' · ' + (READ.twinnodes(s) || 'verified').replace(/^~/, 'not verified: ') : '')); }
+    if (s.active && s.active.proof) for (const [tk, P] of Object.entries(s.active.proof).slice(0, 12)) if (P) L.push(`  proof ${tk}: ${P.active ? 'active' : 'NOT active'}${P.cut ? ` · TRUNCATED copy (${P.cut.n} part${P.cut.n === 1 ? '' : 's'} cut, kept to depth ${P.cut.depth}): a field missing below may have been cut, not absent` : ''}${P.detail ? ' · ' + flat(P.detail) : ''}`); // (v5 D) each proof with its fields; (v6 D) a cut copy says so
     if (r.cold) L.push(...coldLines(r, s));
     return L; }
+  // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md G) a cold load is VERIFIED only when every file the service worker relayed with a
+  // reply shows a real transfer in its own Resource Timing (transferSize > 0). A file with no size (no timing entry, a
+  // cross-origin reply without Timing-Allow-Origin) or 0 (answered from a cache) leaves the load UNVERIFIED: one of two cold
+  // loads in the headless check got the game bundle without a server request, unexplained (docs/review/V5-BENCH-19DEC.md G)
+  // (v6, docs/review/V6-BENCH-19DEC.md G) server evidence: the game bundle the load ran (ident.build; js/game.min.js, or any js/
+  // script when the sources ran) must be in the worker's relay log with a transfer; a relay log without it proves nothing about
+  // the game code. And a fresh page per cold sample: a later cold load in the page that ran the first (c.page 'frame', c.nth > 1)
+  // takes cacheable scripts from the browser's memory cache without a request, so it is UNVERIFIED by rule
+  const bundleOf = (s) => { const b = String((s && s.ident && s.ident.build) || ''), m = /^([\w.-]+\.min\.js)/.exec(b); return m ? 'js/' + m[1] : 'js/'; };
+  const coldProof = (c, s) => { const rel = (c.sw || []).filter((x) => x[1] >= 200 && x[1] < 400 || x[3] === 'opaque'), want = bundleOf(s), key = (x) => String(x[0]).split('?')[0];
+    return { n: rel.length, un: rel.filter((x) => !(x[6] > 0)), gone: c.gone || [], want, bundle: rel.some((x) => x[6] > 0 && (want === 'js/' ? /^js\/[^/]+\.js$/.test(key(x)) : key(x) === want)), samePage: c.page === 'frame' && c.nth > 1 }; };
+  // (v5 G, found 19 Dec) the cause of the 1-of-2 count: a later cold load in the same bench page gets a cacheable module script
+  // (the game bundle) from the browser's in-page memory cache, with no request at all: neither the service worker nor the
+  // server sees it (headless Chromium, docs/review/V5-BENCH-19DEC.md G). The scripts the first cold load of the page relayed
+  // ('script' requests under js/) that a later cold load did not relay are listed; any = that load is UNVERIFIED
+  const coldGone = (first, log) => { const key = (x) => String(x[0]).split('?')[0], has = new Set((log || []).map(key)); return [...new Set((first || []).filter((x) => x[4] === 'script' && /^js\//.test(key(x)) && x[1] >= 200 && x[1] < 400).map(key))].filter((k) => !has.has(k)); };
   // cold=1: what the load fetched. r.cold: { on, ok, why, sw: [[url, status, bytes, type, dest, wallMs]] (the service worker's relay log), notCold: [...] }
   function coldLines(r, s) { const c = r.cold, n3 = s.net3, L = [], mb = (b) => (b / 1048576).toFixed(2);
     if (!c.on) { L.push(`  HTTP-cold: NOT COLD (${c.why || 'the service worker did not start'}): every resource may have come from the HTTP cache`); return L; }
@@ -293,14 +412,22 @@ const SRX = (() => {
     const ms = sw.filter((x) => x[6] > 0), hit = sw.filter((x) => x[6] === 0 && x[7] > 0), un = sw.filter((x) => !(x[6] > 0) && !(x[6] === 0 && x[7] > 0));
     L.push(`  HTTP-cold (shader cache may be warm): ${sw.length} requests re-fetched past the HTTP cache by the bench's service worker (${sw.length - ok.length} failed) · ${mb(b0)} MB in ${n0} requests before responsive${cut == null ? ' (not reached: all counted as before)' : ''}, ${mb(b1)} MB in ${n1} deferred (after it, inside the record)`);
     L.push(`  HTTP-cold check (the service worker's Resource Timing; the page's own shows 0 for a relayed reply): cache misses (transferSize > 0) ${ms.length} of ${sw.length}, ${mb(ms.reduce((a, x) => a + x[6], 0))} MB transferred · answered from a cache ${hit.length}${hit.length ? ' (NOT COLD: ' + hit.slice(0, 8).map((x) => x[0]).join(', ') + ')' : ''} · no transfer size reported ${un.length}${un.length ? ' (counted by Content-Length: ' + un.slice(0, 6).map((x) => x[0]).join(', ') + ')' : ''}${n3 ? ` · the page listed ${n3.list.length} requests of its own` : ''}`);
+    { const by = (k) => sw.filter((x) => x[8] === k), W = by('worker-script'), WF = by('worker'); if (sw.some((x) => x[8])) L.push(`  HTTP-cold workers (v4, bench-only folder): worker scripts and their imports relayed ${W.length} (${W.filter((x) => x[6] > 0).length} transferred, ${W.filter((x) => x[6] === 0 && x[7] > 0).length} from a cache, ${W.filter((x) => !(x[6] > 0) && !(x[6] === 0 && x[7] > 0)).length} without a size, ${mb(W.reduce((a, x) => a + Math.max(0, x[6]), 0))} MB: ${W.slice(0, 5).map((x) => x[0]).join(', ') || 'none'}) · requests made by workers ${WF.length} (${WF.filter((x) => x[6] > 0).length} transferred, ${mb(WF.reduce((a, x) => a + Math.max(0, x[6]), 0))} MB)`); }
     L.push(`  HTTP-cold, not made cold or not checkable from the page: ${(c.notCold || []).join('; ')}`);
     if (!c.ok) L.push(`  HTTP-cold: NOT VERIFIED (${c.why})`);
+    { const P = coldProof(c, s), why = [];
+      if (P.samePage) why.push(`cold load ${c.nth} of this bench page, in its frame (&coldframe=1): not a fresh page, so cacheable scripts may come from the browser's memory cache without a request`);
+      if (P.gone.length) why.push(`${P.gone.length} script${P.gone.length > 1 ? 's' : ''} relayed in this page's first cold load and not in this one: ${P.gone.slice(0, 6).join(', ')}: served by the browser's memory cache without a request`);
+      if (!P.n) why.push('nothing was relayed'); else if (P.un.length) why.push(`${P.un.length} of ${P.n} relayed files show no transfer: ${P.un.slice(0, 8).map((x) => x[0] + (x[6] === 0 ? ' (0 B: from a cache)' : ' (no size)')).join(', ')}${P.un.length > 8 ? ', …' : ''}`);
+      if (P.n && !P.bundle) why.push(`no server evidence for the game code: ${P.want === 'js/' ? 'no js/ script' : P.want} is not in the worker's relay log with a transfer`);
+      L.push(why.length ? `  cold: UNVERIFIED (${why.join('; ')}): this load is not counted as cold` : `  cold: VERIFIED (every one of the ${P.n} relayed files shows a transfer in the service worker's Resource Timing, ${P.want === 'js/' ? 'the game scripts' : P.want} among them${c.page === 'fresh' ? '; a fresh page' : ''})`); }
+    if (c.lapse) L.push(`  HTTP-cold arm: lapsed ${c.lapse.n} time${c.lapse.n > 1 ? 's' : ''} (this page did not renew it for 20 s); the worker saw the page alive and went on relaying its frame: ${c.lapse.held} request${c.lapse.held === 1 ? '' : 's'} relayed in the gaps (v6)`);
     return L; }
   // one arm over its measured loads
   function arm(v, out, k) { const rs = out.filter((r) => r.round !== 'warm-up' && (k ? r.arm === k : r.v === v)), LS = rs.map(loadState), ok = LS.filter((x) => x.st === 'ok'), sw = [...new Set(LS.filter((x) => x.sw !== '?').map((x) => x.sw))];
     const held = rs.filter((r, i) => LS[i].st === 'ok').map((r) => (r.res.tc.stable ? r.res.tc.stable.held : null)), resp = LS.map((x) => x.resp);
     return { v, n: rs.length, ok: ok.length, nr: LS.filter((x) => x.st === 'NR').length, fail: LS.filter((x) => x.st === 'fail').length, LS, rs, resp, med: medNR(resp), min: ok.length ? Math.min(...ok.map((x) => x.resp)) : NaN, max: LS.some((x) => x.st === 'NR') ? Infinity : ok.length ? Math.max(...ok.map((x) => x.resp)) : NaN,
-      held: held.filter((x) => x === true).length, broke: held.filter((x) => x === false).length, sw, mixed: sw.length > 1, swLine: sw.length > 1 ? 'MIXED SWITCH STATUS (' + sw.map((k) => `${k} in ${LS.filter((x) => x.sw === k).length}`).join(', ') + ` of ${rs.length} loads): no verdict for this arm` : sw[0] || '?' }; }
+      held: held.filter((x) => x === true).length, broke: held.filter((x) => x === false).length, sw, mixed: sw.length > 1, ver: sw.length > 0 && sw.every(verified), swLine: sw.length > 1 ? 'MIXED SWITCH STATUS (' + sw.map((k) => `${k} in ${LS.filter((x) => x.sw === k).length}`).join(', ') + ` of ${rs.length} loads): no verdict for this arm` : sw[0] || '?' }; }
   const armLine = (A) => `${name(A.v)} [${A.swLine}]: loads ${A.n} · ok ${A.ok} · NR ${A.nr} · failed ${A.fail}${A.fail ? ' (' + A.LS.map((x, i) => (x.st === 'fail' ? '#' + (i + 1) + ' ' + x.why.join('+') : '')).filter(Boolean).join('; ') + ')' : ''} · navigation to responsive: median ${fx(A.med)} (${fx(A.min)} to ${fx(A.max)}) · per load ${A.LS.map(tag).join(' / ')} · next 10 s held in ${A.held} of ${A.ok} reached${A.broke ? ', BROKE in ' + A.broke : ''}`;
   const chainLine = (A) => { const cs = A.rs.filter((r) => r.res && r.res.chain).map((r) => r.res.chain), grp = (k) => cs.filter((c) => c.cls === k), part = (k, label) => { const g = grp(k); if (!g.length) return ''; const a = g.map((c) => c.ms.appliedToSub).filter((x) => x != null), q = g.map((c) => c.ms.subToGpu).filter((x) => x != null);
       return `${label} (${g.length} loads): control to changed pose handed to the GPU, median ${a.length ? Math.round(medNR(a)) : '?'} ms (${a.join('/') || 'none'}; no response in ${g.length - a.length}); that submission's GPU completion ${q.length ? '+' + Math.round(medNR(q)) + ' ms median, queue-completion estimate, in ' + q.length : 'missing in all'} of ${g.length}`; };
@@ -310,13 +437,15 @@ const SRX = (() => {
     const w = A.filter((a) => a.mixed); if (w.length) L.push('v3 MIXED SWITCH STATUS in: ' + w.map((a) => name(a.v)).join(', ') + ' (an arm whose switch ran in some loads only is not one arm: no verdict)');
     return L; }
   // mode=pair: A and B loaded in pairs, order rotated. delta = B - A per pair; a pair is valid when neither load failed
-  function pairReport(a, b, out, secs) { const L = [], A = arm(a, out, 'A'), B = arm(b, out, 'B'), ids = [...new Set(out.filter((r) => r.pair).map((r) => r.pair))].sort((x, y) => x - y);
+  function pairReport(a, b, out, secs, o) { o = o || {}; const IC = identCheck(out.filter((r) => r.pair), o), L = [...IC.L], A = arm(a, out, 'A'), B = arm(b, out, 'B'), ids = [...new Set(out.filter((r) => r.pair).map((r) => r.pair))].sort((x, y) => x - y);
     const PR = ids.map((id) => { const ra = out.find((r) => r.pair === id && r.arm === 'A'), rb = out.find((r) => r.pair === id && r.arm === 'B'), la = ra ? loadState(ra) : null, lb = rb ? loadState(rb) : null;
       return { id, ra, rb, la, lb, order: (ra || rb).order, valid: !!la && !!lb && la.st !== 'fail' && lb.st !== 'fail', why: [!la ? 'A not run' : la.st === 'fail' ? 'A failed: ' + la.why.join('+') : '', !lb ? 'B not run' : lb.st === 'fail' ? 'B failed: ' + lb.why.join('+') : ''].filter(Boolean).join('; ') }; });
     const V = PR.filter((p) => p.valid);
     L.push(`pairs: A = ${name(a)}, B = ${name(b)} · delta = B - A (negative = B earlier / fewer) · order by pair: ${PR.map((p) => p.order).join(' ')} · each load is its own page load from navigation`);
     L.push(`pair counts: run ${PR.length} · valid ${V.length} · not valid ${PR.length - V.length}${PR.length - V.length ? ' (' + PR.filter((p) => !p.valid).map((p) => 'pair ' + p.id + ': ' + p.why).join('; ') + ')' : ''}`);
     L.push('arm A ' + armLine(A)); L.push('arm B ' + armLine(B));
+    for (const [X, k, v] of [[A, 'A', a], [B, 'B', b]]) if (v && !X.ver) { const r0 = X.rs.find((r) => r.res); if (r0) L.push(`switch ${k} (${name(v)}), first load: ${act(v, r0.res).t}`); } // (v5: why an arm is not verified, with the reason)
+    if ([a, b].some((v) => (v || '').split('-').includes('treepipes'))) L.push('treepipes evidence (v6): renderer callbacks (three.js onAfterRender on the stand-ins and on the forest\'s meshes, with times on the page clock) show renderer processing only, not GPU work or a warm pipeline');
     L.push('first control A ' + chainLine(A)); L.push('first control B ' + chainLine(B));
     const dl = (x, y) => (fin(x) && fin(y) ? y - x : x === Infinity && y === Infinity ? NaN : y === Infinity ? Infinity : x === Infinity ? -Infinity : NaN);
     const prim = PR.map((p) => (p.valid ? dl(p.la.resp, p.lb.resp) : NaN));
@@ -327,13 +456,32 @@ const SRX = (() => {
     { const ds = prim.filter((x) => !Number.isNaN(x)), bothNR = V.length - ds.length, m = medNR(ds), f = ds.filter(fin);
       L.push(`PRIMARY delta: median ${sg(m)} s · spread ${ds.length ? sg(Math.min(...ds)) + ' to ' + sg(Math.max(...ds)) : '?'} · B earlier in ${ds.filter((x) => x < 0).length}, later in ${ds.filter((x) => x > 0).length} of ${ds.length} pairs with a delta${bothNR ? ` · both NR in ${bothNR}` : ''} · valid pairs ${V.length} of ${PR.length}`);
       const n = ds.length, neg = ds.filter((x) => x < 0).length, pos = ds.filter((x) => x > 0).length, noise = f.length > 1 ? Math.max(...f) - Math.min(...f) : NaN;
-      const head = A.mixed || B.mixed ? 'no verdict: MIXED SWITCH STATUS in ' + [A.mixed ? 'A' : '', B.mixed ? 'B' : ''].filter(Boolean).join(' and ')
+      const head = IC.cross ? 'no verdict: CROSS-WORLD DIAGNOSTIC (&xworld=1; the deltas are shown for diagnosis only)' : !IC.ok ? 'no verdict: IDENTITY ' + (IC.L.some((x) => /^IDENTITY MISMATCH/.test(x)) ? 'MISMATCH' : 'MISSING') + ' (see the identity lines above)'
+        : IC.unkeyed ? 'no verdict: UNKEYED BUILD (a diagnostic: see the identity lines above)'
+        : IC.unequal ? 'no verdict: UNEQUAL INSTRUMENTATION between the arms (see the identity lines above)'
+        : o.diag ? `no verdict: CONTROLLED DIAGNOSTIC (&diag=1: B = ${name(b)} is a diagnostic, not a candidate)`
+        : A.mixed || B.mixed ? 'no verdict: MIXED SWITCH STATUS in ' + [A.mixed ? 'A' : '', B.mixed ? 'B' : ''].filter(Boolean).join(' and ')
+        : !A.ver || !B.ver ? 'no verdict: ' + [[A, 'A'], [B, 'B']].filter(([X]) => !X.ver).map(([X, k]) => `${k} ${X.sw.join('/') || 'no valid load'}`).join(', ') + ' (a switch must be proven ACTIVE in every load: window.__proof or its read-back)'
         : n < 3 ? `no verdict: ${n} pair${n === 1 ? '' : 's'} with a delta (screening needs 3, a default decision 5 per browser)`
         : neg === n && Math.abs(m) >= 0.5 ? `B EARLIER in every pair (${n})${n < 5 ? ', screening only: 5 valid pairs needed for a default decision' : ''}`
         : pos === n && Math.abs(m) >= 0.5 ? `B LATER in every pair (${n})${n < 5 ? ', screening only' : ''}`
         : `no clear difference (B earlier in ${neg}, later in ${pos} of ${n}; a win needs every pair the same way and a median of 0.5 s or more)`;
       L.push(`pair verdict (navigation to responsive): ${head} · spread of the deltas ${fin(noise) ? noise.toFixed(2) + ' s' : '?'}`); }
+    { // (v5 F) the gate comparison: the five things a start-up hold changes, per arm (medians; NR / never counted). v6 (19 Dec,
+      // docs/review/V6-BENCH-19DEC.md F): from the VALID pairs only (as every decision here), and the motion figure is the game's
+      // control clock's first changed pose submitted for drawing (ctl5.pose); a build without that clock shows the legacy figure,
+      // the first moved physics position (tc.resp), named as such. Neither is when a frame reached the screen.
+      const RS = (k) => V.map((p) => (k === 'A' ? p.ra : p.rb)), clk = (s) => !!(s.ctl5 && s.ctl5.src === 'window.__ctl');
+      const md = (rs, f) => { const a = rs.map((r) => f(r.res)), v = a.filter((x) => x != null && fin(+x)); return v.length ? fx(medNR(v)) + ' s' + (v.length < a.length ? ` (${a.length - v.length} never)` : '') : 'never'; };
+      const nc = (rs) => (rs.some((r) => clk(r.res)) ? md(rs, (s) => (clk(s) ? s.ctl5.applied : null)) : 'not reported (old clock; asked ' + md(rs, (s) => (s.tc ? s.tc.ctl : null)) + ')');
+      const pose = (rs) => (rs.some((r) => clk(r.res)) ? md(rs, (s) => (clk(s) ? s.ctl5.pose : null)) : 'legacy ' + md(rs, (s) => (s.tc ? s.tc.resp : null)));
+      const st = (rs) => { const a = rs.map((r) => r.res), g = a.map((s) => (s.gapMax ? s.gapMax.ms : NaN)).filter(fin), n = a.reduce((k, s) => k + (s.win3 || []).slice(0, 4).reduce((m, w) => m + (w && w.cov ? +w.n100 || 0 : 0), 0), 0); return `worst ${g.length ? Math.max(...g) : '?'} ms, ${n} gaps over 100 ms in 0-20 s`; };
+      const ct = (rs) => { const a = rs.filter((r) => r.res.contacts).map((r) => r.res.contacts); return a.length ? `${Math.max(0, ...a.map((c) => c.max))} m/s hardest, ${a.reduce((k, c) => k + c.n, 0)} contacts in ${a.length} loads` : 'not recorded'; };
+      const head = `gate comparison (v5/v6; A ${name(a)} / B ${name(b)}, valid pairs only (${V.length} of ${PR.length}); neither clock measures physical screen presentation)`;
+      if (!V.length) L.push(head + ': no valid pair, nothing compared');
+      else { const A1 = RS('A'), B1 = RS('B'); L.push(`${head}: navigation to control (first command consumed by physics) A ${nc(A1)} / B ${nc(B1)} · first changed pose submitted A ${pose(A1)} / B ${pose(B1)} (the game's control clock, ctl5.pose; "legacy" = a build without it: the first moved physics position, tc.resp) · sustained response A ${md(A1, (s) => (s.tc ? s.tc.responsive : null))} / B ${md(B1, (s) => (s.tc ? s.tc.responsive : null))} · stalls A ${st(A1)} / B ${st(B1)} · collision contacts A ${ct(A1)} / B ${ct(B1)} (a contact: closing speed 2 m/s or more against a world obstacle)`); } }
     L.push(row('splash fade asked, s from navigation', (s) => (s.tc && s.tc.splashSrc && s.tc.splashSrc.asked != null ? s.tc.splashSrc.asked : s.tc ? s.tc.splash : null), 2));
+    { const k = (f) => (x) => (x.ctl5 && x.ctl5[f] != null ? x.ctl5[f] : null); L.push(row('gate release, s from navigation', k('release'), 2)); L.push(row('first command consumed by physics, s from navigation', k('applied'), 2)); L.push(row('first changed pose, s from navigation', k('pose'), 2)); } // (v5 E)
     L.push(row('control to changed pose handed to the GPU, ms', (s) => (s.chain ? s.chain.ms.appliedToSub : null), 0));
     L.push(row('worst frame gap in the record, ms', (s) => (s.gapMax ? s.gapMax.ms : null), 0));
     { const gA = V.map((p) => (p.ra.res.gapMax ? p.ra.res.gapMax.ms : NaN)).filter(fin), gB = V.map((p) => (p.rb.res.gapMax ? p.rb.res.gapMax.ms : NaN)).filter(fin); L.push(`worst gap over all valid loads: A ${gA.length ? Math.max(...gA) : '?'} ms, B ${gB.length ? Math.max(...gB) : '?'} ms`); }
@@ -347,12 +495,130 @@ const SRX = (() => {
   const rotate = (vars, r, on) => (on ? vars.map((_, i) => vars[(i + r) % vars.length]) : vars.slice());
   // mode=pair: pair p (0-based) runs A B, B A, B A, A B, ... (ABBA then BAAB) so neither arm is always first or always after the other
   const pairOrder = (p) => (['AB', 'BA', 'BA', 'AB'][p % 4]);
-  return { READ, act, loadState, loadLines, coldLines, arm, armReport, pairReport, medNR, rotate, pairOrder, tag };
+  // (v4) a measured load that may enter a mean or a verdict: it has a record and did not fail (hidden tab, cut short, frames
+  // stopped, no control or response, switch not active, page errors, not cold when asked). NR loads stay (they are counted)
+  const usable = (r) => !!r.res && r.round !== 'warm-up' && loadState(r).st !== 'fail';
+  // per variant: its usable loads, the excluded ones with their reasons, and whether its switch is verified in every usable load
+  const armUse = (v, out) => { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v), use = rs.filter(usable), ex = rs.filter((r) => !usable(r)).map((r) => (r.res ? loadState(r).why.join('+') : 'no-result')), sts = [...new Set(use.map((r) => act(v, r.res).st))];
+    return { use, ex, sts, ver: !!use.length && sts.every(verified), line: `${v || 'default'}: ${use.length} of ${rs.length} loads used${ex.length ? ' (excluded: ' + ex.join(', ') + ')' : ''} · switch ${sts.join('/') || 'no usable load'}` }; };
+  return { READ, IMPLIES, flat, identCheck, coldGone, act, verified, usable, armUse, loadState, loadLines, coldLines, arm, armReport, pairReport, medNR, rotate, pairOrder, tag };
 })();
 /*SRX-END*/
 // bench.html?mode=hitch[&legs=ridgeway,ashby,city,coast][&secs=48][&wait=15] : the micro-stutter finder (js/hitch.js).
 // One load at tod14 with nodyn; once the world is built AutoCruise drives each leg (a jump to the spawn, 6 s settle, then
 // secs of driving) and the game writes one text: frame pacing per leg, hitches by tag, the worst 25 with their causes.
+/*ROUTE-BEGIN (18 Dec, docs/perf/HIGHWAY-18DEC.md; js/routerec.js). Everything of mode=route is between these two marks. */
+// bench.html?mode=route[&route=neonin][&t=<tokens>,<tokens>][&pairs=1][&passes=2][&tod=14][&q=low][&wait=12][&overhead=1][&solid=1][&x=<tokens>][&dry=1]
+// (18 Dec, docs/perf/HITCH-18DEC.md) &x=: tokens added to every load, the default arm included (e.g. x=rtattr: the frame log's
+// cause attribution); with &t= the end adds the matched pairs (each variant against the default load of the same round).
+// A recorded manual drive replayed through the car's inputs (Serata, stock, chase camera, AutoCruise off, read-only save,
+// governor and pacer live as in play). Each load: 'wait' s after the world is built, then 'passes' passes of the route
+// (pass 1 = first exposure, pass 2 = repeat); the game's own report (rows by road distance) is copied per load. With
+// &t= each variant is loaded beside the game as it is, 'pairs' times, order A B, B A, B A, A B; the end compares the
+// same road-distance rows. &overhead=1: the frame log on against off ('-rtnolog'), the recorder's own cost.
+// (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) four measures, each labelled and compared on its own: FIRST exposure (pass 1:
+// the road seen for the first time in this load), REPEAT (pass 2), SUSTAINED (the last pass when passes >= 3) and, with
+// &tail=N, DEFERRED: N s with the car standing after the last pass (the work the drive left behind, '-rttailN').
+if (MODE === 'route') (async () => {
+  const clean = (t) => String(t || '').replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, ''), num = (k, d, lo, hi) => Math.max(lo, Math.min(hi, +(Q.get(k) || d) || d)), DRY = Q.get('dry') === '1';
+  const ROUTE = clean(Q.get('route') || 'neonin').replace(/-/g, ''), OVER = Q.get('overhead') === '1', passes = DRY ? 1 : num('passes', 2, 1, 4), wait = DRY ? 1 : num('wait', 12, 0, 120), pairs = DRY ? 1 : num('pairs', 1, 1, 8);
+  const QT = { low: 'qlow', med: 'qmed', medium: 'qmed', high: 'qhigh' }[(Q.get('q') || '').toLowerCase()] || '', todN = Math.max(0, Math.min(23, Math.floor(+(Q.get('tod') || 14)) || 0));
+  const XWORLD = Q.get('xworld') === '1'; // (v5, docs/review/V5-BENCH-19DEC.md A) an explicit cross-world diagnostic: arms on different worlds shown side by side, no verdict
+  const XT = clean(Q.get('x') || ''), tail = DRY ? (Q.get('tail') ? 5 : 0) : num('tail', 0, 0, 120), NREC = passes + (tail ? 1 : 0); // (v4) the deferred window is record passes + 1
+  const kindN = (n) => (n > passes ? 'DEFERRED' : n === 1 ? 'FIRST exposure' : n === 2 ? 'REPEAT' : 'SUSTAINED'), labN = (n) => (n > passes ? `deferred window (standing ${tail} s after the last pass)` : `pass ${n} (${kindN(n)})`);
+  const RLEN = { neonin: 42, neonmod: 79, neonout: 42, summit: 66 }[ROUTE] || 75; // (v4) the route's own driving seconds (tools/routes), for the estimate
+  const vars = OVER ? ['', 'rtnolog'] : ['', ...(Q.get('t') || '').split(',').map(clean).filter(Boolean)], name = (v) => (OVER ? (v ? 'frame log off' : 'frame log on') : v || 'default');
+  const runs = []; for (let p = 0; p < pairs; p++) for (const v of (vars.length > 1 && [1, 2].includes(p % 4) ? [...vars].reverse() : vars)) runs.push([v, p + 1]);
+  const PER = 45 + wait + passes * (RLEN + 6) + tail + 5, out = [], log = []; let fail = ''; // (v4: per load ~45 s to the built world, the wait, each pass the route's length + ~6 s back to the start, the deferred window)
+  t0 = performance.now(); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / (runs.length * PER)) + '%'; }, 500);
+  for (let i = 0; i < runs.length && !fail; i++) { const [v, round] = runs[i];
+    g.src = 'about:blank'; await sleep(1500);
+    g.src = './index.html?b=' + Date.now() + `#drive-atlas-tod${todN}${QT ? '-' + QT : ''}-rosave-stats-govon-serata-route${ROUTE}-rtwait${wait}-rtpasses${passes}${tail ? '-rttail' + tail : ''}${Q.get('solid') === '1' ? '-rtsolid' : ''}${XT ? '-' + XT : ''}${v ? '-' + v : ''}`;
+    const lerr = [], hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
+      w.addEventListener('error', (e) => lerr.length < 6 && lerr.push(`load ${i + 1} onerror: ` + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => lerr.length < 6 && lerr.push(`load ${i + 1} rejection: ` + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
+    const hk = setInterval(hook, 50), tl = performance.now(); let res = null, hid = document.hidden; const vis = () => { if (document.hidden) hid = true; }; document.addEventListener('visibilitychange', vis); // (v4: a hide between two polls is counted too)
+    for (;;) { hid = hid || document.hidden; let R = null; try { R = g.contentWindow.__route; } catch (e) { R = null; }
+      if (R && R.done) { res = JSON.parse(JSON.stringify({ txt: R.txt, runs: R.runs, rec: R.rec || null, ident: R.ident || null, tokens: R.tokens || null, proof: R.proof || null })); break; }
+      msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${name(v)}): ${R ? R.state : 'loading…'}`;
+      if (performance.now() - tl > (DRY ? 3 : 1) * (240 + wait + passes * 240 + 3 * tail) * 1000) { /* (dry=1: three times the time, for the headless check's software rendering; 18 Dec) */ fail = `Load ${i + 1} did not finish in time (${R ? R.state : 'the game did not load'}).`; break; }
+      await sleep(500); }
+    clearInterval(hk); document.removeEventListener('visibilitychange', vis); let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-3).map((e) => `load ${i + 1} game: ` + String(e).slice(0, 200)); } catch (e) {} log.push(...lerr, ...errs);
+    out.push({ v, round, res, hid, errs: [...lerr, ...errs] });
+  }
+  g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
+  // (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) what may enter a comparison. A pass is valid when its load has a result, no
+  // page error, was never hidden (here or in the game), replayed the recording made on this world's bake, and the pass itself
+  // is complete and not rejected (js/routerec.js 'valid'). A variant's switch must be proven ACTIVE (SRX.act: window.__proof
+  // or a read-back) in a load for that load to count. Anything else is printed and counted, never compared; a run with any
+  // pass not valid ends 'Not valid' (a suite step that is not 'Done' is marked not valid).
+  // (v5 A) every load's identity against the first default load's (build, world, route, recording file and hash, car, API,
+  // tier); a load that differs or has none is not valid. &xworld=1: the world and recording may differ between the two arms
+  const IC = (() => { const rows = out.map((r) => ({ v: r.v, round: r.round, res: r.res ? { ident: r.res.ident } : null })), C = SRX.identCheck(rows, { xworld: XWORLD, route: ROUTE }); rows.forEach((x, k) => { out[k].identWhy = x.identWhy || []; }); return C; })();
+  const sw = (r) => (r.v && !OVER ? SRX.act(r.v, { active: { tokens: r.res && r.res.tokens, proof: r.res && r.res.proof } }) : { st: 'baseline', t: 'the game as it is' });
+  const passBad = (r, P) => { const b = []; if (!r.res) b.push('no result'); if (r.hid) b.push('tab hidden'); if (r.errs.length) b.push('page errors'); for (const c of r.identWhy || []) if (!b.includes(c)) b.push(c); // (v5 A)
+    const c = r.res && r.res.rec; if (c && c.bake && c.world && c.bake !== c.world) b.push(`recording made on another world (bake ${c.bake}, this world ${c.world})`);
+    if (r.res && !P) b.push('pass missing'); if (P) { if (!P.ok) b.push('REJECTED: ' + P.why); else if (!P.full) b.push('incomplete'); if (P.hidden && !b.includes('tab hidden')) b.push('tab hidden'); if (P.valid === false && P.ok && P.full && !P.hidden) b.push(P.invalid || 'not valid'); }
+    return b; };
+  const allP = []; out.forEach((r) => { for (let n = 1; n <= NREC; n++) allP.push([r, r.res ? r.res.runs.find((P) => P.n === n) || null : null]); });
+  const badP = allP.filter(([r, P]) => passBad(r, P).length), why = [...new Set(badP.flatMap(([r, P]) => passBad(r, P).map((x) => x.replace(/ at .*$/, ''))))];
+  const ATTR = Q.get('attr') === '1'; // (v5 F) an attribution run: the frame log's cause attribution on, labelled, compared with nothing
+  const L = [`GRIDLESS-ROUTE-BENCH v2${ATTR ? ' · ATTRIBUTION RUN (not a timing: its numbers carry the attribution\'s own cost and are compared with nothing)' : ''} · route ${ROUTE} · ${vars.map(name).join(' vs ')} · ${runs.length} load${runs.length > 1 ? 's' : ''}, ${passes} pass${passes > 1 ? 'es' : ''}${tail ? ` + a ${tail} s deferred window` : ''} each · tod ${todN}${QT ? ' · ' + QT : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}`];
+  if (SESSION) L.push('session: ' + SESSION);
+  L.push(...IC.L);
+  L.push(`measures (each compared on its own): ${[1, 2, 3, passes + 1].filter((n, k) => (k < 3 ? n <= passes : !!tail) && (k !== 2 || passes >= 3)).map((n) => kindN(n) + ' = ' + (n > passes ? `${tail} s standing after the last pass` : n === 3 ? `pass${passes > 3 ? 'es 3-' + passes : ' 3'}` : 'pass ' + n)).join(' · ')}${passes < 3 ? ' · SUSTAINED not measured (passes < 3)' : ''}${tail ? '' : ' · DEFERRED not measured (no &tail=)'}`);
+  L.push(fail ? 'RESULT: DID NOT FINISH · ' + fail : badP.length ? `RESULT: REJECTED · ${badP.length} of ${allP.length} passes not valid (${why.join('; ')}): they are printed and counted, never compared` : `RESULT: all ${allP.length} passes valid`);
+  for (const v of vars.slice(1)) { if (OVER) break; const rs = out.filter((r) => r.v === v && r.res), S = rs.map(sw); L.push(`switch ${name(v)}: ${['ACTIVE', 'NOT VERIFIED', 'INVALID', '?'].map((k) => [k, S.filter((x) => x.st === k).length]).filter((x) => x[1]).map(([k, n]) => `${k} in ${n}`).join(', ') || 'no load'} of ${rs.length} loads${S.find((x) => x.st !== 'ACTIVE') ? ' · ' + S.find((x) => x.st !== 'ACTIVE').t : S[0] ? ' · ' + S[0].t : ''}`); }
+  L.push('per load and pass: variant | result | elapsed s | fps | gap median / p95 / p99 / max ms | >50 | >100 | ms beyond 50 | off the line cm | traffic driven through');
+  out.forEach((r, i) => { if (!r.res) { L.push(`  load ${i + 1} ${name(r.v)}: no result`); return; } for (const P of r.res.runs) { const b = passBad(r, P); L.push(`  load ${i + 1} ${P.kind === 'deferred' ? 'deferred' : 'pass ' + P.n + ' ' + (P.kind || '')} | ${name(r.v)} | ${b.length ? 'NOT VALID: ' + b.join('; ') : 'ok'} | ${P.g.secs} | ${P.g.fps} | ${P.g.med} / ${P.g.p95} / ${P.g.p99} / ${P.g.max} | ${P.g.o50} | ${P.g.o100} | ${P.g.b50} | ${Math.round(P.latMax * 100)} | ${P.through}`); } });
+  // the same road-distance rows side by side: per variant the median over its valid loads (switch proven)
+  const medOf = (a) => { a = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : NaN; };
+  const good = (r, pn) => { const P = r.res ? r.res.runs.find((x) => x.n === pn) : null; return P && !passBad(r, P).length && SRX.verified(sw(r).st) ? P : null; };
+  // (v5, docs/review/V5-BENCH-19DEC.md B) the same road-distance rows, each variant against the default load of the same round:
+  // every row is read from the valid pairs (both passes valid, the switch proven) that have that row in BOTH loads, so the two
+  // columns always come from the same pairs; a row no valid pair has in both is printed as such, never compared
+  if (vars.length > 1 && !OVER) for (let pn = 1; pn <= passes; pn++) for (const v of vars.slice(1)) {
+    const VP = []; for (let p = 1; p <= pairs; p++) { const A = out.find((r) => r.v === '' && r.round === p), B = out.find((r) => r.v === v && r.round === p), pa = A ? good(A, pn) : null, pb = B ? good(B, pn) : null; if (pa && pb && pa.bins && pb.bins) VP.push({ p, a: pa.bins, b: pb.bins }); }
+    L.push('', `== ${labN(pn)} by road distance, ${name('')} / ${name(v)}: ${VP.length} valid pairs of ${pairs}${XWORLD ? ' · CROSS-WORLD DIAGNOSTIC, no verdict' : IC.unkeyed ? ' · UNKEYED BUILD DIAGNOSTIC, no verdict' : ''} · each row from the pairs that have it in both loads: medians default / variant (median of the per-pair change)`, '  from m | pairs | fps | p99 ms | >50 | ms beyond 50');
+    if (!VP.length) { L.push('  no valid pair: no rows compared'); continue; }
+    const ms = [...new Set(VP.flatMap((e) => [...e.a, ...e.b].map((x) => x.m)))].sort((x, y) => x - y), r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : '?');
+    for (const m of ms) { const at = (bs) => bs.find((x) => x.m === m), Y = VP.filter((e) => at(e.a) && at(e.b) && Number.isFinite(at(e.a).fps) && Number.isFinite(at(e.b).fps));
+      if (!Y.length) { L.push(`  ${String(m).padStart(5)} | no valid pair has this row in both loads`); continue; }
+      const c = (f) => { const a = Y.map((e) => at(e.a)[f]), b = Y.map((e) => at(e.b)[f]), d = Y.map((e) => at(e.b)[f] - at(e.a)[f]); return `${r1(medOf(a))} / ${r1(medOf(b))} (${r1(medOf(d)) > 0 ? '+' : ''}${r1(medOf(d))})`; };
+      L.push(`  ${String(m).padStart(5)} | ${Y.length} pairs | ${c('fps')} | ${c('p99')} | ${c('o50')} | ${c('b50')}`); }
+  }
+  // (18 Dec, Codex v3 acceptance rule) matched pairs: each variant against the default load of the same round; raw values per
+  // pair, the order the two ran in. v4: a pair is valid only if both passes are (passBad) and the variant's switch is proven
+  // ACTIVE in its load; the paired median change (the comparison) is printed only with 5 or more valid pairs
+  if (vars.length > 1 && !OVER) {
+    const M3 = [['p99', 'p99 ms'], ['o50', 'gaps >50'], ['b50', 'ms beyond 50'], ['max', 'max gap ms'], ['fps', 'fps']], sgn = (k) => (k === 'fps' ? -1 : 1);
+    for (const pn of [...new Set([1, Math.min(2, passes), passes, NREC])]) { // (v4) first exposure, repeat, sustained (the last pass, 3+), deferred
+      L.push('', `== matched pairs, ${kindN(pn)}: ${labN(pn)}: each variant against the default load of the same round · values default / variant · change = variant minus default (fps: default minus variant), so + is worse`);
+      for (const v of vars.slice(1)) {
+        const ok = [], bad = [];
+        for (let p = 1; p <= pairs; p++) { const A = out.find((r) => r.v === '' && r.round === p), B = out.find((r) => r.v === v && r.round === p), ord = A && B ? (out.indexOf(A) < out.indexOf(B) ? 'default first' : 'variant first') : '?';
+          const pa = A && A.res ? A.res.runs.find((P) => P.n === pn) : null, pb = B && B.res ? B.res.runs.find((P) => P.n === pn) : null, ba = A ? passBad(A, pa) : ['default load not run'], bb = B ? passBad(B, pb) : ['variant load not run'], sb = B && B.res ? sw(B) : null;
+          const why = ba.length ? 'default: ' + ba.join('; ') : bb.length ? 'variant: ' + bb.join('; ') : !SRX.verified(sb.st) ? 'variant switch ' + sb.t : '';
+          if (why) bad.push(`pair ${p} (${ord}): not valid, ${why}`); else ok.push({ p, ord, a: pa.g, b: pb.g }); }
+        L.push(`  ${name(v)}: ${ok.length} valid pair${ok.length === 1 ? '' : 's'} of ${pairs}${ok.length < 5 ? ' (fewer than the 5 the acceptance rule asks for)' : ''}`);
+        for (const e of ok) L.push(`    pair ${e.p} (${e.ord}): ` + M3.map(([k, l]) => `${l} ${e.a[k]} / ${e.b[k]}`).join(' · '));
+        for (const b of bad) L.push('    ' + b);
+        if (ok.length >= 5 && (XWORLD || IC.unkeyed || IC.unequal)) L.push(`    diagnostic median difference (${XWORLD ? 'CROSS-WORLD' : IC.unkeyed ? 'UNKEYED BUILD' : 'UNEQUAL INSTRUMENTATION'}, no verdict): ` + M3.map(([k, l]) => { const d = ok.map((e) => sgn(k) * (e.b[k] - e.a[k])); return `${l} ${(Math.round(medOf(d) * 10) / 10)}`; }).join(' · '));
+        else if (ok.length >= 5) L.push('    paired median change: ' + M3.map(([k, l]) => { const d = ok.map((e) => sgn(k) * (e.b[k] - e.a[k])); return `${l} ${(Math.round(medOf(d) * 10) / 10)} (worse in ${d.filter((x) => x > 0).length} of ${d.length})`; }).join(' · '));
+        else L.push(`    no comparison: ${ok.length} valid pair${ok.length === 1 ? '' : 's'}, 5 needed`);
+        if (ok.length) { const w = (arr) => arr.reduce((m, x) => (x.b50 > m.b50 ? x : m)); L.push(`    worst run: default ${w(ok.map((e) => e.a)).b50} ms beyond 50 (p99 ${w(ok.map((e) => e.a)).p99}) · variant ${w(ok.map((e) => e.b)).b50} ms beyond 50 (p99 ${w(ok.map((e) => e.b)).p99})`); }
+      }
+    }
+  }
+  if (OVER) L.push('recorder cost: compare the rows of "frame log on" and "frame log off" above (the same route, the same load order rule); the off loads keep only a gap histogram');
+  out.forEach((r, i) => { L.push('', `== load ${i + 1}: ${name(r.v)} #${r.round}${r.hid ? ' · TAB WAS HIDDEN, not valid' : ''}${r.errs.length ? ' · PAGE ERRORS, not valid' : ''}`, r.res ? r.res.txt : 'no result'); });
+  const txt = L.join('\n') + (log.length ? '\n' + log.join('\n') : '');
+  document.getElementById('card').style.maxWidth = '900px';
+  document.getElementById('card').innerHTML = `<h1>${fail ? 'Test did not finish' : badP.length ? `Not valid: ${badP.length} of ${allP.length} passes REJECTED or not valid` : XWORLD ? 'Cross-world diagnostic (no verdict)' : IC.unkeyed ? 'Diagnostic: unkeyed build (no verdict)' : 'Done'}</h1><div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:320px"></textarea>`;
+  document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
+  document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
+  window.__routeDone = txt; if (window.__benchSession) window.__benchSession.release();
+})(); else
+/*ROUTE-END*/
 if (MODE === 'hitch') (async () => {
   const num = (k, d, lo, hi) => Math.max(lo, Math.min(hi, +(Q.get(k) || d) || d)), secs = num('secs', 48, 5, 300), wait = num('wait', 15, 0, 120);
   const legs = (Q.get('legs') || '').split(',').map((x) => x.replace(/[^a-z0-9]/gi, '')).filter(Boolean), nl = legs.length || 4;
@@ -402,7 +668,7 @@ if (MODE === 'hitch') (async () => {
 // the list instead (the game as it is always comes first; 'a-b' = two tokens in one load). dry=1: 5 s, one round, the
 // first two variants (proves the chain, not a measurement).
 if (MODE === 'start' || MODE === 'pair') (async () => {
-  const PAIR = MODE === 'pair', ROT = Q.get('rot') === '1', COLD = Q.get('cold') === '1';
+  const PAIR = MODE === 'pair', ROT = Q.get('rot') === '1', COLD = Q.get('cold') === '1', XWORLD = Q.get('xworld') === '1', DIAG = Q.get('diag') === '1'; // (v5: &xworld=1 a labelled cross-world diagnostic, &diag=1 B is a controlled diagnostic; neither gets a verdict)
   const DRY = Q.get('dry') === '1', clean = (t) => t.replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, '');
   const DEF = ['memfreeold', 'cityevictold', 'lowwheelfullold', 'talusold', 'wrenold', 'npcmeshyold', 'packrevold', 'herolazyold', 'pacestart2'];
   // a variant is a revert (a token ending in 'old', or '-noX') or an opt-in that turns something on (e.g. 'pacestart2', a
@@ -422,22 +688,50 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   const LOADS = runs.length, NWARM = runs.filter((x) => x[1] === 'warm-up').length;
   // cold=1 (plan 6, "HTTP-cold"): tools/benchsw.js, a service worker registered by this page, re-fetches every request of the
   // game's frame and of its workers with cache 'no-store' while a load is armed (it does nothing otherwise and is removed
-  // at the end). No unique query is added to any address: the game builds its own (?v= keys inside the bundle, import map,
-  // worker and pack addresses), and a relay past the cache leaves them as they are. Checked per load from the page's
-  // Resource Timing (transferSize > 0) and the worker's own log
-  const COLDS = { reg: null, err: '', n: 0, iv: 0 };
-  const NOTCOLD = ['the GPU shader / pipeline cache (a page cannot clear it)', 'index.html is cold by its own unique address (not relayed)', 'connections and DNS stay open between loads', 'what a worker fetches is relayed too but is not in the page\'s Resource Timing (it is in the service worker\'s log)', 'the relay itself costs time: compare a cold load with a cold load only'];
+  // at the end). No unique query is added to any address the game asks for: the game builds its own (?v= keys inside the
+  // bundle, import map, worker and pack addresses), and a relay past the cache leaves them as they are. Checked per load
+  // from the page's Resource Timing (transferSize > 0) and the worker's own log.
+  // Isolated 18 Dec (docs/review/V3-FIXB-18DEC.md); own folder since v4 (docs/review/V4-BENCH-18DEC.md): the worker's scope
+  // is COLD_SCOPE, a bench-only copy of the game (tools/site.sh), so a player page is never under it while the game's worker
+  // scripts and what the workers fetch are; each load has its own run id, the frame enrols by loading
+  // benchcold/index.html?benchcold=<id>, the worker relays
+  // enrolled clients only, refuses a second run and is disarmed in the load's finally (and expires 20 s after the last renewal)
+  const COLD_SCOPE = './benchcold/', coldScope = (r) => /\/benchcold\/$/.test(r.scope), isBenchSW = (r) => { const w = r.active || r.waiting || r.installing; return !!w && /benchsw\.js/.test(w.scriptURL); };
+  const COLDS = { reg: null, err: '', n: 0, iv: 0, nth: 0 };
+  // (v6, docs/review/V6-BENCH-19DEC.md G) a fresh cache identity per cold sample: a later cold load in the same bench page took
+  // cacheable module scripts (the game bundle) from the browser's memory cache without any request. Headless Chromium, one
+  // cacheable module, three cold loads each (scratch experiment, 19 Dec): the same frame, a new frame element, the bench page
+  // reloaded: the server saw the module once; a new top-level page or a popup per load: every time; and the same frame with
+  // its own service worker version per load (benchsw.js?r=<run id>): every time. The last needs no popup (a popup without a
+  // click is blocked in Chrome), so each cold load re-registers the worker at its own address and waits for that version
+  // (INFERRED: Chromium keys its memory cache by the controlling worker version). &coldframe=1 = the one-version way
+  // (as before): every cold load after the page's first is then UNVERIFIED by rule
+  const COLDFRESH = Q.get('coldframe') !== '1';
+  const NOTCOLD = ['the GPU shader / pipeline cache (a page cannot clear it)', 'index.html is cold by its own unique address (not relayed)', 'connections and DNS stay open between loads', 'the relay itself costs time: compare a cold load with a cold load only'];
   const swMsg = (d) => new Promise((res) => { const sw = COLDS.reg && COLDS.reg.active; if (!sw) return res(null); const ch = new MessageChannel(), to = setTimeout(() => res(null), 3000); ch.port1.onmessage = (e) => { clearTimeout(to); res(e.data); }; try { sw.postMessage(d, [ch.port2]); } catch (e) { clearTimeout(to); res(null); } });
-  async function coldSetup() { try { if (!navigator.serviceWorker) throw new Error('no service workers here (needs https or localhost)'); COLDS.reg = await navigator.serviceWorker.register('./benchsw.js'); for (let k = 0; k < 80 && !COLDS.reg.active; k++) await sleep(100); if (!COLDS.reg.active) throw new Error('the service worker did not become active'); } catch (e) { COLDS.err = String((e && e.message) || e); COLDS.reg = null; } }
-  async function coldArm() { if (!COLDS.reg) return { on: false, why: COLDS.err || 'no service worker', notCold: ['everything'] }; const id = 'c' + Date.now() + '-' + (++COLDS.n), a = await swMsg({ cold: 'arm', id, ms: 20000 }); if (!a) return { on: false, why: 'the service worker did not answer', notCold: ['everything'] };
-    clearInterval(COLDS.iv); COLDS.iv = setInterval(() => swMsg({ cold: 'arm', id, ms: 20000 }), 5000); return { on: true, id, boot: a.boot }; } // (re-armed every 5 s: an armed state lasts 20 s, so a closed tab leaves nothing on)
-  async function coldEnd(c, res) { clearInterval(COLDS.iv); if (!c || !c.on) return c; const rep = await swMsg({ cold: 'report', id: c.id }); await swMsg({ cold: 'off' });
-    const why = []; if (!rep) why.push('no report from the service worker'); else { if (rep.boot !== c.boot) why.push('the service worker restarted during the load (its log is incomplete)'); if (!rep.log || !rep.log.length) why.push('the service worker relayed nothing'); }
+  async function coldSetup() { try { if (!navigator.serviceWorker) throw new Error('no service workers here (needs https or localhost)'); for (const r of await navigator.serviceWorker.getRegistrations()) if (isBenchSW(r) && !coldScope(r)) await r.unregister(); COLDS.reg = await navigator.serviceWorker.register('./benchcold/benchsw.js', { scope: COLD_SCOPE }); if (!coldScope(COLDS.reg)) throw new Error('the service worker has a shared scope: cold runs are disabled'); for (let k = 0; k < 80 && !COLDS.reg.active; k++) await sleep(100); if (!COLDS.reg.active) throw new Error('the service worker did not become active'); } catch (e) { COLDS.err = String((e && e.message) || e); COLDS.reg = null; } }
+  async function coldArm() { if (!COLDS.reg) return { on: false, why: COLDS.err || 'no service worker', notCold: ['everything'] }; const id = 'c' + Date.now().toString(36) + '-' + (++COLDS.n) + '-' + Math.random().toString(36).slice(2, 10);
+    let page = 'frame'; if (COLDFRESH) { try { COLDS.reg = await navigator.serviceWorker.register('./benchcold/benchsw.js?r=' + id, { scope: COLD_SCOPE }); for (let k = 0; k < 80 && !(COLDS.reg.active && COLDS.reg.active.scriptURL.endsWith('?r=' + id)); k++) await sleep(100); page = COLDS.reg.active && COLDS.reg.active.scriptURL.endsWith('?r=' + id) ? 'fresh' : 'frame'; } catch (e) { page = 'frame'; } } // (v6 G: this load's own worker version)
+    const nth = ++COLDS.nth, a = await swMsg({ cold: 'arm', id, ms: 20000 }); if (!a) return { on: false, why: 'the service worker did not answer', notCold: ['everything'] };
+    if (!a.ok) return { on: false, why: a.why || 'the service worker refused the run', notCold: ['everything'] }; // (another cold run is armed, or a shared scope)
+    clearInterval(COLDS.iv); COLDS.iv = setInterval(() => swMsg({ cold: 'arm', id, ms: 20000 }), 5000); COLDS.id = id; return { on: true, id, boot: a.boot, page, nth }; } // (re-armed every 5 s: an armed state lasts 20 s, so a closed tab leaves nothing on)
+  const coldOff = () => { clearInterval(COLDS.iv); const id = COLDS.id; COLDS.id = ''; return id ? swMsg({ cold: 'off', id }) : null; }; // disarm this page's own run (the worker ignores any other id)
+  addEventListener('pagehide', coldOff);
+  async function coldEnd(c, res) { clearInterval(COLDS.iv); if (!c || !c.on) return c; const rep = await swMsg({ cold: 'report', id: c.id }); await coldOff();
+    const why = []; if (!rep) why.push('no report from the service worker'); else if (!rep.ok) why.push('the run was no longer armed at the report (expired or replaced: ' + (rep.why || '?') + ')'); else { if (rep.lapses && rep.held === undefined) why.push(`the arm lapsed ${rep.lapses} time${rep.lapses > 1 ? 's' : ''} (this page did not run for more than 20 s): requests in the gap were not relayed`); if (rep.boot !== c.boot) why.push('the service worker restarted during the load (its log is incomplete)'); if (!rep.log || !rep.log.length) why.push('the service worker relayed nothing'); }
     const lg = rep && rep.log ? rep.log : [], hit = lg.filter((x) => x[6] === 0 && x[7] > 0), n3 = res && res.net3; // (the page's own Resource Timing shows transferSize 0 for every relayed reply, so the sizes are the service worker's)
     if (hit.length) why.push(`${hit.length} relayed requests transferred nothing (answered from a cache): ${hit.slice(0, 6).map((x) => x[0]).join(', ')}`);
+    // (v4) the game's worker scripts (and their module imports) are relayed and really transferred (the folder scope holds them):
+    // a transfer size > 0 proves it; 0 with a decoded size = answered from a cache (not cold); no size at all (a cross-origin
+    // reply without Timing-Allow-Origin) cannot be checked and is only named
+    const wsc = lg.filter((x) => x[8] === 'worker-script'), wok = wsc.filter((x) => x[6] > 0), whit = wsc.filter((x) => x[6] === 0 && x[7] > 0);
+    if (!wsc.length) why.push('no worker script was relayed: worker transfers not verified cold'); else if (!wok.length) why.push('no relayed worker script shows a transfer: worker transfers not verified cold');
+    if (whit.length) why.push(`${whit.length} of ${wsc.length} worker scripts answered from a cache (${whit.slice(0, 4).map((x) => x[0]).join(', ')})`);
+    if (!COLDS.first && lg.length) COLDS.first = lg; const gone = COLDS.first && COLDS.first !== lg ? SRX.coldGone(COLDS.first, lg) : []; // (v5 G: the page's first cold load is the reference)
+    if (gone.length) why.push(`${gone.length} script${gone.length > 1 ? 's' : ''} of the first cold load not relayed in this one (the browser's memory cache): ${gone.slice(0, 4).join(', ')}`);
     const miss = n3 ? n3.list.filter((p) => !lg.some((x) => x[0].slice(0, 70) === p[0])).map((p) => p[0]) : []; if (!n3) why.push('no request list in the record'); else if (miss.length) why.push(`${miss.length} of the page's requests were not relayed: ${miss.slice(0, 6).join(', ')}`);
-    return { on: true, ok: !why.length, why: why.join('; '), sw: lg, notCold: NOTCOLD }; }
-  if (COLD) await coldSetup(); else { try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((rs) => { for (const r of rs) { const w = r.active || r.waiting || r.installing; if (w && /benchsw\.js/.test(w.scriptURL)) r.unregister(); } }).catch(() => {}); } catch (e) { /* none */ } } // (a cold run that was closed half-way: its worker goes)
+    return { on: true, ok: !why.length, why: why.join('; '), sw: lg, gone, page: c.page, nth: c.nth, notCold: NOTCOLD, ...(rep && rep.lapses && rep.held !== undefined ? { lapse: { n: rep.lapses, held: rep.held } } : {}) }; }
+  if (COLD) await coldSetup(); else { try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((rs) => { for (const r of rs) if (isBenchSW(r)) r.unregister(); }).catch(() => {}); } catch (e) { /* none */ } } // (a cold run that was closed half-way: its worker goes)
   const out = []; let fail = '', perLoad = PER;
   t0 = performance.now(); const totalS = () => LOADS * perLoad;
   setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / totalS()) + '%'; }, 500);
@@ -445,11 +739,12 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   async function load(v, i) {
     const log = []; g.src = 'about:blank'; await sleep(1500);
     const cold = COLD ? await coldArm() : null;
+    try { // (18 Dec) whatever happens in this load, its cold run is disarmed in the finally
     const t1 = performance.now();
-    g.src = './index.html?b=' + Date.now() + `#drive-atlas${todH}${qH}-startrec-srsecs${secs}-cruisenow${v ? '-' + v : ''}`;
+    g.src = (cold && cold.on ? './benchcold/index.html?benchcold=' + cold.id + '&' : './index.html?') + 'b=' + Date.now() + `#drive-atlas${todH}${qH}-startrec-srsecs${secs}-cruisenow${v ? '-' + v : ''}`;
     const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
       w.addEventListener('error', (e) => log.length < 4 && log.push('onerror: ' + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => log.length < 4 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
-    const hk = setInterval(hook, 50); let res = null, hid = document.hidden;
+    const hk = setInterval(hook, 50); let res = null, hid = document.hidden; const vis = () => { if (document.hidden) hid = true; }; document.addEventListener('visibilitychange', vis); // (v4: a hide between two polls is counted too)
     try {
       for (;;) {
         hid = hid || document.hidden;
@@ -462,11 +757,12 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
           log.push(`cut after ${cap} s (${part ? 'partial record kept' : s && s.started ? 'frames stopped' : s ? 'the splash never went' : 'the game did not start'})`); res = part; break; }
         await sleep(500);
       }
-    } finally { clearInterval(hk); }
+    } finally { clearInterval(hk); document.removeEventListener('visibilitychange', vis); }
     let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-3).map((e) => 'game: ' + String(e).slice(0, 200)); } catch (e) {}
     const wall = (performance.now() - t1) / 1000;
     if (i === NWARM) perLoad = Math.max(secs + 8, Math.round(wall + 2)); // the estimate follows this machine's real load time (the first warm load)
-    return { v, round: runs[i][1], res, wall, hidden: hid || document.hidden, notes: [...errs, ...log], ...runs[i][2], ...(COLD ? { cold: await coldEnd(cold, res) } : {}) };
+    return { v, round: runs[i][1], res, wall, hidden: hid || document.hidden, notes: [...errs, ...log], errs: [...errs, ...log.filter((x) => /^(onerror|rejection)/.test(x))], ...runs[i][2], ...(COLD ? { cold: await coldEnd(cold, res) } : {}) };
+    } finally { if (COLD) await coldOff(); }
   }
   // keep the screen on (a display that switches off hides the tab; the suite page asks for its own); asked again when the tab comes back
   let wl = null; const wake = async () => { if (document.hidden || !navigator.wakeLock || out.length >= runs.length) return; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
@@ -486,8 +782,10 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   // without an entry here can only be shown as read by the game, not as active: add its read-back when a suite needs it
   const act = SRX.act; // (16 Dec: the read-backs moved to SRX above, with the tree worker's 'variants AND placement' and the twin nodes' counters)
   L.push(`${PAIR ? `GRIDLESS-PAIR v3 · A ${name(PA)} vs B ${name(PB)} · ${rounds} pair${rounds > 1 ? 's' : ''} + ${NWARM} warm-up` : `GRIDLESS-START v3 · ${vars.length} variants × ${rounds} load${rounds > 1 ? 's' : ''} + 1 warm-up${ROT ? ' · arm order rotated each round' : ''}`}${COLD ? ' · HTTP-cold (shader cache may be warm)' : ''} · ${secs} s from the splash · ${todH ? 'tod' + todH.slice(4) : 'live time'} · ${I.tier || '?'} ${I.api || '?'}${QT ? ' (forced: -' + QT + ')' : ''} · gpu ${I.adapter || '?'} · ${I.hz || '?'} Hz · car ${I.car || '?'} · took ${Math.round((performance.now() - t0) / 60000)} min${partial ? ` · PARTIAL: ${out.length} of ${runs.length} loads (the run had not ended)` : ''}${DRY ? ' · DRY RUN, not a measurement' : ''}${out.some((r) => r.hidden) ? ' · TAB HIDDEN in some loads (marked)' : ''}`);
+  if (SESSION) L.push('session: ' + SESSION);
+  const IC = SRX.identCheck(PAIR ? out.filter((r) => r.pair) : out, { xworld: XWORLD }); L.push(...IC.L); // (v5 A) before any line that reads loadState: it marks the records
   { const w = out[0], m = out.filter((r) => r.round !== 'warm-up' && r.res);
-    if (COLD) L.push('HTTP cache: cold=1, every load re-fetched past the cache on purpose: see the HTTP-cold lines of each load (the "net ... MB" figures of a load read 0 under the relay)'); else
+    if (COLD) L.push('HTTP cache: cold=1, every load re-fetched past the cache on purpose: see the HTTP-cold lines of each load (the "net ... MB" figures of a load read 0 under the relay) · ' + (COLDFRESH ? 'each cold load under its own service worker version (a fresh cache identity per sample, v6)' : '&coldframe=1: one service worker version for the whole page, so every cold load after the first is UNVERIFIED')); else
   L.push(`HTTP cache: warm-up load fetched ${w && w.res ? w.res.net + ' MB from the network (' + w.res.cached + ' MB from the cache)' : '?'}; the measured loads ${m.length ? f1(av(m.map((r) => r.res.net))) + ' MB from the network on average (most ' + f1(Math.max(...m.map((r) => r.res.net))) + ')' : '?'}: ${COLD ? 'cold=1: every load was re-fetched past the cache on purpose (see HTTP-cold per load)' : m.length && Math.max(...m.map((r) => r.res.net)) < 1.5 ? 'warm for all' : 'not warm for every load (see net per load)'}`); }
   L.push('per load: first frame / on screen / splash gone (s from page start) · net MB · frames, late (>1.5x the pacer slot), >25 ms per 5 s · worst frames · long tasks · pacer · scale');
   for (const r of out) {
@@ -517,9 +815,12 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
       if (r.round !== 'warm-up') { const t = s.active && s.active.treeworker; L.push('  switch: ' + act(r.v, s).t + (t ? ` · tree worker: ${t.failed ? 'failed (' + t.failed + ')' : 'used ' + (t.used || 'nothing')}${t.earlyBakeMs != null ? ', atlas baked early in ' + t.earlyBakeMs + ' ms' : ''}` : '')); } }
     if (s.v >= 3) L.push(...SRX.loadLines(r, s)); // (16 Dec) the v3 lines: primary, splash at its source, the first control by serial, windows with 20-60 s, record state, switches, HTTP-cold
   }
-  if (PAIR) L.push(...SRX.pairReport(PA, PB, out, secs)); else { // (16 Dec) mode=pair has its own end; mode=start: everything as before, then the v3 summary
+  if (PAIR) L.push(...SRX.pairReport(PA, PB, out, secs, { xworld: XWORLD, diag: DIAG }).filter((x) => !IC.L.includes(x))); else { // (16 Dec) mode=pair has its own end; mode=start: everything as before, then the v3 summary
+  // (v4, 18 Dec) every mean and verdict below uses only the usable loads (SRX.usable: not hidden, not cut short, switch active,
+  // no page errors); a variant whose switch is not proven ACTIVE in every usable load gets no verdict line at all
+  const VER = {}; L.push('loads used in the means and verdicts below (v4: a failed load is excluded and counted):'); if (XWORLD || !IC.ok || IC.unkeyed || IC.unequal) L.push(`verdicts: NONE in this run (${XWORLD ? 'CROSS-WORLD DIAGNOSTIC' : !IC.ok ? 'IDENTITY ' + (IC.L.some((x) => /^IDENTITY MISMATCH/.test(x)) ? 'MISMATCH' : 'MISSING') : IC.unkeyed ? 'UNKEYED BUILD, a diagnostic' : 'UNEQUAL INSTRUMENTATION'}; see the identity lines at the top)`); for (const v of vars) { const U = SRX.armUse(v, out); VER[v] = !XWORLD && IC.ok && !IC.unkeyed && !IC.unequal && (!v || U.ver); L.push('  ' + U.line); if (v && !U.ver) L.push(`verdict ${v}: NO VERDICT, switch ${U.sts.join('/') || 'not measured'}${U.use.length ? ' (' + SRX.act(v, U.use[0].res).t + ')' : ''}`); }
   // per variant: means over its loads; verdict vs the game as it is on late frames in the first 10 s
-  const rows = vars.map((v) => { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
+  const rows = vars.map((v) => { const rs = SRX.armUse(v, out).use.map((r) => r.res);
     return { v, n: rs.length, late: rs.map((s) => s.late10), fr: rs.map((s) => s.n10), o25: rs.map((s) => s.over10), bl: rs.map((s) => (s.below3 && !s.below3.known ? NaN : s.below10 ?? NaN)) /* (16 Dec: an unknown pacer is not 0 s) */, ff: rs.map((s) => s.splash), pace10: rs.map((s) => ((/= ([\d.]+)/.exec(s.pace10 || '') || [])[1] || '?')),
       wq: rs.map((s) => { const m = (s.steps || []).map((x) => /^warm-up queue empty (-?[\d.]+)/.exec(x)).find(Boolean); return m ? +m[1] : NaN; }), // (10 Dec, suite=start4) when the shader warm-up first drained, s from the splash
       lt: rs.map((s) => { const m = (s.longest || []).map((x) => /^(-?[\d.]+) s (\d+) ms/.exec(x)).find((x) => x && +x[1] >= 0); return m ? +m[2] : NaN; }) }; }); // the longest task that began after the splash cleared (of the 4 longest the load kept; '?' if none of them did)
@@ -529,13 +830,13 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   const WINS = [[10, 15], [15, 20], [20, 25], [25, 40]].filter(([a]) => a < secs).map(([a, b]) => [a, Math.min(b, secs)]);
   const winR = (s, a, b) => { const R = { n: 0, l: 0, o: 0 }; if (!s.sec) return null; for (let k = a; k < b && k < s.sec.length; k++) { R.n += s.sec[k][0]; R.l += s.sec[k][1]; R.o += s.sec[k][2]; } return R; };
   L.push(`summary 2: variant: warm-up queue empty (s from the splash) | longest task begun after the splash cleared (ms; ? = none of the load\'s 4 longest) | frames, late, >25 ms in ${WINS.map(([a, b]) => a + '-' + b + ' s').join(', ')}`);
-  for (const w of rows) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === w.v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
+  for (const w of rows) { const rs = SRX.armUse(w.v, out).use.map((r) => r.res);
     const wl = WINS.map(([a, b]) => { const X = rs.map((s) => winR(s, a, b)).filter(Boolean), m = (k) => f1(av(X.map((x) => x[k]))); return `${a}-${b} s ${m('n')}/${m('l')}/${m('o')}`; }).join(' · ');
     L.push(`${name(w.v)}: ${f1(av(w.wq))} (${w.wq.map(f1).join('/')}) | ${Number.isFinite(av(w.lt.filter(Number.isFinite))) ? Math.round(av(w.lt.filter(Number.isFinite))) : '?'} (${w.lt.map((x) => (Number.isFinite(x) ? Math.round(x) : '?')).join('/')}) | ${wl}`); }
   // a verdict per later window against the game as it is (frames and late, past the load-to-load noise), with the tier and GPU
   const TG = `${I.tier || '?'} ${I.api || '?'}${QT ? ' forced' : ''} · ${I.adapter || '?'}`;
-  { const base = out.filter((r) => r.round !== 'warm-up' && r.v === '' && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
-    for (const w of rows.slice(1)) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === w.v && r.res && !r.hidden && !r.res.hidden).map((r) => r.res); if (!rs.length || !base.length) continue;
+  { const base = SRX.armUse('', out).use.map((r) => r.res);
+    for (const w of rows.slice(1)) { const rs = SRX.armUse(w.v, out).use.map((r) => r.res); if (!rs.length || !base.length || !VER[w.v]) continue;
       for (const [a, b] of WINS) { const D = base.map((s) => winR(s, a, b)).filter(Boolean), V = rs.map((s) => winR(s, a, b)).filter(Boolean); if (!D.length || !V.length) continue;
         const A2 = (X, k) => av(X.map((x) => x[k])), S2 = (X, k) => (X.length > 1 ? Math.max(...X.map((x) => x[k])) - Math.min(...X.map((x) => x[k])) : 0);
         const nzF = Math.max(10, S2(D, 'n'), S2(V, 'n')), nzL = Math.max(3, S2(D, 'l'), S2(V, 'l')), dF = A2(V, 'n') - A2(D, 'n'), dL = A2(V, 'l') - A2(D, 'l');
@@ -543,14 +844,14 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   // (11 Dec, suite=start6; docs/perf/STARTSLICE4-11DEC.md) seconds 5-10 on their own, from the per-second rows: the window round 3 lost
   const w510 = (st) => { const R = { n: 0, l: 0, o: 0, p: 0, c: 0, m: [] }; if (!st.sec || st.sec.length < 10) return null; for (let k = 5; k < 10; k++) { const e = st.sec[k]; R.n += e[0]; R.l += e[1]; R.o += e[2]; if (e.length > 5) { R.p += e[4]; R.c += e[6]; R.m.push(e[5]); } } R.med = R.m.length ? R.m.slice().sort((a, b) => a - b)[R.m.length >> 1] : NaN; return R; };
   L.push('summary 3: variant: seconds 5-10 from the splash: frames, late, >25 ms, new pipelines, median of the per-second median frame ms, frame CPU ms summed (per load)');
-  const W510 = {}; for (const w of rows) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === w.v && r.res && !r.hidden && !r.res.hidden).map((r) => w510(r.res)).filter(Boolean); W510[w.v] = rs; const m = (k) => f1(av(rs.map((x) => x[k])));
+  const W510 = {}; for (const w of rows) { const rs = SRX.armUse(w.v, out).use.map((r) => w510(r.res)).filter(Boolean); W510[w.v] = rs; const m = (k) => f1(av(rs.map((x) => x[k])));
     L.push(`${name(w.v)}: ${m('n')}/${m('l')}/${m('o')} · pipes ${m('p')} · median ${m('med')} ms · cpu ${m('c')} ms (${rs.map((x) => `${x.n}/${x.l}/${x.o}`).join(', ')})`); }
-  { const d = W510[''] || []; for (const w of rows.slice(1)) { const rs = W510[w.v] || []; if (!rs.length || !d.length) continue; const a = (A, k) => av(A.map((x) => x[k])), sp2 = (A, k) => (A.length > 1 ? Math.max(...A.map((x) => x[k])) - Math.min(...A.map((x) => x[k])) : 0);
+  { const d = W510[''] || []; for (const w of rows.slice(1)) { const rs = W510[w.v] || []; if (!rs.length || !d.length || !VER[w.v]) continue; const a = (A, k) => av(A.map((x) => x[k])), sp2 = (A, k) => (A.length > 1 ? Math.max(...A.map((x) => x[k])) - Math.min(...A.map((x) => x[k])) : 0);
     const nzF = Math.max(10, sp2(d, 'n'), sp2(rs, 'n')), nzL = Math.max(3, sp2(d, 'l'), sp2(rs, 'l')), dF = a(rs, 'n') - a(d, 'n'), dL = a(rs, 'l') - a(d, 'l');
     L.push(`verdict 5-10 s ${w.v} vs default [${TG}]: frames ${dF > nzF ? 'MORE' : dF < -nzF ? 'FEWER' : 'same'} (${f1(a(d, 'n'))} -> ${f1(a(rs, 'n'))}, noise ±${f1(nzF)}) · late ${dL < -nzL ? 'FEWER' : dL > nzL ? 'MORE' : 'same'} (${f1(a(d, 'l'))} -> ${f1(a(rs, 'l'))}, noise ±${f1(nzL)}) · ${dF >= -nzF && dL <= nzL ? 'at least as good as the default' : 'worse than the default'}`); } }
   const D = rows[0], sp = (a) => (a.length > 1 ? Math.max(...a) - Math.min(...a) : 0);
   for (const w of rows.slice(1)) {
-    if (!w.n || !D.n) { L.push(`verdict ${w.v}: not finished`); continue; }
+    if (!w.n || !D.n) { L.push(`verdict ${w.v}: not finished`); continue; } if (!VER[w.v]) continue;
     // each measure: better / worse only past the noise (the larger spread of either variant's loads, at least a floor)
     const cmp = (k, floor, lower) => { const a = av(D[k]), b = av(w[k]), nz = Math.max(floor, sp(D[k]), sp(w[k])), d = b - a, good = lower ? d < -nz : d > nz, bad = lower ? d > nz : d < -nz;
       return { v: good ? 1 : bad ? -1 : 0, t: `${good ? 'yes' : bad ? 'no, worse' : 'same'} (${f1(a)} -> ${f1(b)}, noise ±${f1(nz)})` }; };
@@ -561,8 +862,8 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   }
   // '-cardhull' (or any variant whose loads carry its build): the seconds its slices ran in, against the same seconds of the
   // game as it is (whose loads do no hull work), per load mean: does the build after the load show in the frames?
-  { const base = out.filter((r) => r.round !== 'warm-up' && r.v === '' && r.res && !r.hidden && !r.res.hidden).map((r) => r.res);
-    for (const v of vars.slice(1)) { const rs = out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && r.res.cardhull && !r.hidden && !r.res.hidden).map((r) => r.res); if (!rs.length) continue;
+  { const base = SRX.armUse('', out).use.map((r) => r.res);
+    for (const v of vars.slice(1)) { const rs = SRX.armUse(v, out).use.filter((r) => r.res.cardhull).map((r) => r.res); if (!rs.length) continue;
       const done = rs.filter((x) => x.cardhull.S && x.cardhull.S.live && x.cardhull.from != null);
       if (!done.length) { L.push(`cardhull ${v}: the build never finished inside the ${secs} s record (raise &secs=)`); continue; }
       const mine = done.map((x) => winSec(x, x.cardhull.from, x.cardhull.to)), theirs = done.map((x) => base.map((b) => winSec(b, x.cardhull.from, x.cardhull.to))).flat();
@@ -570,7 +871,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
       L.push(`cardhull ${v}: build window ${done.map((x) => f1(x.cardhull.from) + '-' + f1(x.cardhull.to)).join(', ')} s after the splash (${done.length} of ${rs.length} loads finished in the record) · same seconds, ${v} vs default: frames ${m(mine, 'n')} vs ${m(theirs, 'n')}, late ${m(mine, 'l')} vs ${m(theirs, 'l')}, >25 ms ${m(mine, 'o')} vs ${m(theirs, 'o')}, worst ${m(mine, 'w')} vs ${m(theirs, 'w')} ms · work ${done.map((x) => x.cardhull.S.buildMs).join('/')} ms over ${done.map((x) => x.cardhull.S.frames).join('/')} frames`); } }
   // v2: time to control and the five windows per variant, side by side, and a verdict from them
   if (ok.some((r) => r.res.tc)) {
-    const RS = (v) => out.filter((r) => r.round !== 'warm-up' && r.v === v && r.res && r.res.tc && !r.hidden && !r.res.hidden).map((r) => r.res);
+    const RS = (v) => SRX.armUse(v, out).use.filter((r) => r.res.tc).map((r) => r.res);
     const sprd = (a) => (a.length > 1 ? Math.max(...a) - Math.min(...a) : 0), W5 = [[0, 5], [5, 10], [10, 15], [15, 20], [20, 40]];
     const V2 = vars.map((v) => { const rs = RS(v), A = rs.map((s) => act(v, s)), badA = A.find((a) => a.st === 'INVALID'), sp = (k) => rs.map((s) => (s.tc[k] ? s.tc[k].splash : NaN));
       const rdy = sp('toResponsive'); // a load that never got there counts as the record's length (a lower bound) when variants are compared
@@ -596,7 +897,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
       const tcmp = (label, a, b, floor, lb) => { if (!a.length || !b.length) { parts.push(`${label} not measured`); return; } const nz = Math.max(floor, sprd(a), sprd(b)), d = av(b) - av(a), word = d < -nz ? 'EARLIER' : d > nz ? 'LATER' : 'same'; if (d < -nz) better.push(label); if (d > nz) worse.push(label);
         parts.push(`${label} ${word} (${fs(av(a))} -> ${fs(av(b))} s from the splash, noise ±${fs(nz)}${lb ? '; a load that never got there counts as ' + secs + ' s' : ''})`); };
       tcmp('first rendered response', fin(D2.resp), fin(w.resp), 0.1, false); tcmp('responsive', D2.rdyLB, w.rdyLB, 0.5, D2.nr + w.nr > 0);
-      const head = w.st === 'INVALID' || w.st === 'MIXED' ? `no verdict, ${w.why}` : (better.length && !worse.length ? 'BETTER' : worse.length && !better.length ? 'WORSE' : better.length ? `MIXED (better: ${better.join(', ')}; worse: ${worse.join(', ')})` : 'no clear difference') + (w.st === 'unverified' ? ' (switch not proven active)' : w.st === '?' ? ' (switch state not reported)' : '') + (w.rs.length < 2 || D2.rs.length < 2 ? ' (one load each: the load-to-load noise is not known, do not decide on this)' : '');
+      const head = w.st === 'INVALID' || w.st === 'MIXED' || !VER[w.v] ? `no verdict, ${w.why}` : (better.length && !worse.length ? 'BETTER' : worse.length && !better.length ? 'WORSE' : better.length ? `MIXED (better: ${better.join(', ')}; worse: ${worse.join(', ')})` : 'no clear difference') + (w.st === '?' ? ' (switch state not reported)' : '') + (w.rs.length < 2 || D2.rs.length < 2 ? ' (one load each: the load-to-load noise is not known, do not decide on this)' : '');
       L.push(`verdict v2 ${w.v} vs default [${TG}] [${w.st}]: ${head} · ${parts.join(' · ')}`); }
   }
   L.push(...SRX.armReport(vars, out)); } // (16 Dec) v3: every load counted, NR and failures named
@@ -608,13 +909,13 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   const partialOut = () => { try { const t = report(true).txt; window.__startPartial = { n: out.length, of: runs.length, text: t }; const B = window.__benchLast; if (B && B.isTop) B.store({ suite: 'bench.html' + location.search, build: '?', done: false, n: out.length, of: runs.length, unit: 'loads', text: t }); } catch (e) { /* the run goes on */ } };
   try { for (let i = 0; i < runs.length; i++) { out.push(await load(runs[i][0], i)); if (i < runs.length - 1) partialOut(); } } catch (e) { fail = e.message; }
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none'; try { if (wl) wl.release(); } catch (e) { /* none */ }
-  if (COLDS.reg) { try { await swMsg({ cold: 'off' }); await COLDS.reg.unregister(); } catch (e) { /* its own timer removes it */ } }
+  if (COLDS.reg) { try { await coldOff(); await COLDS.reg.unregister(); } catch (e) { /* its own timer removes it */ } }
   const { txt, ok } = report(false);
   document.getElementById('card').style.maxWidth = '960px';
   document.getElementById('card').innerHTML = `<h1>${fail || !ok.length ? 'Test did not finish' : out.some((r) => r.hidden) ? 'Done · some loads not valid (tab hidden)' : 'Done'}</h1>${DRY ? '<div>DRY RUN, not a measurement</div>' : ''}<div>Press Copy result and paste it to Claude.</div><button id="cp" style="margin-top:14px">Copy result</button> <span id="ok"></span><textarea id="ta" readonly style="height:360px"></textarea>`;
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
-  window.__startDone = txt;
+  window.__startDone = txt; if (window.__benchSession) window.__benchSession.release();
 })(); else
 if (MODE === 'look') (async () => {
   const SPOT = LOOKCFG.spot;
@@ -998,7 +1299,7 @@ if (MODE === 'gpu') (async () => {
   document.getElementById('ta').value = txt; document.getElementById('res').style.display = 'flex';
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
 })();
-} // end of the single-test modes
+}); // end of the single-test modes
 </script>
 <script>
 // bench.html?suite=perf | suite=quick | suite=ideas [&dry=1] [&failstep=N] [&fresh=1] : the owed laptop benches one after another, unattended,
@@ -1061,12 +1362,53 @@ SUITES.start4 = ['mode=start&t=treeslice-grassslice,startslice2&rounds=3']; // 1
 SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
 SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
 SUITES.pace1 = ['mode=regress&dyn=1&q=low&t=pacehold-paceback&places=neon@22:2,summit:2&settle=20&park=10&drive=60&carleg=0']; // 14 Dec (docs/perf/PACEHOLD-14DEC.md): real play on Low (governor and pacer live, AutoCruise 60 s) at the night city and Summit, the game as it is against '-pacehold-paceback', A B B A, ~16 min
+// 18 Dec (docs/perf/HIGHWAY-18DEC.md): the highway baseline on the game as it is: full throttle into Neon (first exposure + repeat), the same lane at half throttle, outbound, Summit Pass, and inbound at night; ~11 min. highway1low: the same, every load forced to Low. highwayrec: the recorder's own cost (frame log on / off, 2 pairs, ~7 min)
+SUITES.highway1 = ['mode=route&route=neonin&passes=2', 'mode=route&route=neonmod&passes=1', 'mode=route&route=neonout&passes=1', 'mode=route&route=summit&passes=1', 'mode=route&route=neonin&passes=2&tod=22'];
+SUITES.highway1low = SUITES.highway1.map((q) => q + '&q=low');
+SUITES.highwayrec = ['mode=route&route=neonin&passes=1&overhead=1&pairs=2'];
+// v3 suites, redesigned v4 (18 Dec, docs/review/V4-BENCH-18DEC.md; first 18 Dec, docs/perf/HITCH-18DEC.md). ONE link per
+// browser, unattended, one Copy result. Four measures, each labelled and compared on its own:
+//   FIRST exposure: route pass 1 of each load (the road met for the first time in that page load; the browser's HTTP and
+//     GPU shader caches are warm after the first load, so this is not a first visit); in v3b the 0-10 s windows of a load;
+//   REPEAT: route pass 2 of the same load; SUSTAINED: route pass 3 (the road driven a third time);
+//   DEFERRED: 30 s standing after the last pass (&tail=30: the work the drive left behind); in v3b the 20-60 s windows.
+// v3: every switch in V3PAIRS against the game as it is on neonin in 5 matched pairs (order A B, B A, B A, A B, A B; 10 loads,
+// raw runs printed, invalid loads counted and never compared, no comparison below 5 valid pairs, no verdict for a switch not
+// proven ACTIVE), then a short start-up diagnostic (the start recorder's gap attribution, -srattr; not a comparison).
+// Estimate by the page's own formula: about 4 min a route load (45 s to the built world, 12 s wait, 3 x 48 s passes, 30 s
+// standing), 10 loads about 40 min, the diagnostic about 2.5 min: about 42 min (never timed on the laptop; software-rendered
+// headless runs are slower and are not timings). Each further V3PAIRS entry adds 5 loads (~20 min). With V3PAIRS empty
+// the route step is the game as it is, one load. v3low: every load forced to Low. Entries: 'tricklestill' (candidate C1: the
+// far-object trickle warm-up only while the car stands; its proof window.__proof.tricklestill comes from the switch itself).
+const V3PAIRS = ['tricklestill'];
+// (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md F) the timing loads carry no attribution: the frame log's cause attribution ('-rtattr')
+// is its own one-load step (&attr=1, labelled ATTRIBUTION, never compared), after the timing step; about +2 min (v3 about 43 min in all)
+SUITES.v3 = ['mode=route&route=neonin&passes=3&tail=30' + (V3PAIRS.length ? '&pairs=5&t=' + V3PAIRS.join(',') : '&pairs=1'), 'mode=route&route=neonin&passes=1&pairs=1&x=rtattr&attr=1', 'mode=start&t=srattr&rounds=1&secs=20'];
+SUITES.v3low = SUITES.v3.map((q) => q + '&q=low');
+// v3b (docs/world/LOOK2-18DEC.md): the forest's pipelines made behind the loading screen (-treepipes, implies -twbake) against
+// -twbake alone, 5 alternating pairs + 2 warm-ups, 60 s records: FIRST exposure = the 0-10 s windows (the claim: the Intel gap
+// about 1.3 s after the splash, docs/perf/HITCH-18DEC.md), DEFERRED = the 20-60 s windows (whether the work moved later).
+// REPEAT and SUSTAINED do not apply to a start-up claim (they are v3's). Estimate 12 loads x 84 s, about 17 min.
+SUITES.v3b = ['mode=pair&a=twbake&b=treepipes&pairs=5&secs=60'];
+SUITES.v3blow = SUITES.v3b.map((q) => q + '&q=low');
+// v5 (19 Dec, docs/review/V5-BENCH-19DEC.md F; Codex v4 test order; links bench.html?suite=v5, bench.html?suite=v5low,
+// bench.html?suite=v5gate): first the short gate comparison, the game as it is against '-buildorderold' (the solid gate off: a
+// CONTROLLED DIAGNOSTIC, &diag=1, never a candidate verdict): navigation to control (the first command the physics consumed; 'not
+// reported' on a build without window.__ctl), first visible motion, sustained response, stalls and collision contacts per arm;
+// 3 pairs + 2 warm-ups, 20 s records (~6 min). Then the first performance candidate, '-densfast' (the grass density field with
+// less work per cell, the same bytes: tools/densitycheck.mjs; proof window.__proof.densfast), 5 pairs + 2 warm-ups, 40 s records
+// (~13 min). About 19 min in all. '-treepipes', '-tricklestill' and every other experiment stay opt-in and out of this suite.
+// v5low: every load forced to Low. v5gate: the first step alone.
+SUITES.v5 = ['mode=pair&a=default&b=buildorderold&pairs=3&secs=20&diag=1', 'mode=pair&a=default&b=densfast&pairs=5&secs=40'];
+SUITES.v5low = SUITES.v5.map((q) => q + '&q=low');
+SUITES.v5gate = SUITES.v5.slice(0, 1);
 SUITES.regress = ['mode=regress']; // 10 Dec (docs/perf/REGRESS-10DEC.md; owner: "doesn't seem like it runs as well since that last update"): steady play in the Serata, the game as it is against every default change since the 7 Dec evening build reverted at once ('all7'), A B B A parked then driving at neon, pinewood and fest by day and A B at neon at night, a warm-up first; if his saved car is not the Serata, a parked A B B A leg at pinewood compares it; 14-18 loads, ~19-23 min
 SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
 SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
 // expected seconds of one step, from the same numbers the modes use for their own progress bars
 const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ? +P.get(k) : d);
+  if (P.get('mode') === 'route') { const nv = P.get('overhead') === '1' ? 2 : 1 + (P.get('t') || '').split(',').filter(Boolean).length, d1 = P.get('dry') === '1'; const rl = { neonin: 42, neonmod: 79, neonout: 42, summit: 66 }[P.get('route') || 'neonin'] || 75; return (d1 ? 1 : Math.max(1, Math.min(8, n('pairs', 1)))) * nv * (45 + (d1 ? 1 : n('wait', 12)) + (d1 ? 1 : Math.max(1, Math.min(4, n('passes', 2)))) * (rl + 6) + (d1 ? (P.get('tail') ? 5 : 0) : Math.max(0, Math.min(120, n('tail', 0)))) + 5); } // (v4, mode=route as the mode's own: per load ~45 s to the built world + the wait + each pass the route's driving seconds + ~6 s + the deferred window)
   if (P.get('mode') === 'gpu') return ((P.get('spot') || 'fest,pinewood,neon').split(',').filter(Boolean).length) * (n('settle', 40) + 8 * 1.25 + 30);
   if (P.get('mode') === 'pair') { if (P.get('dry') === '1') return 4 * (20 + 5 + 4) + 1; return (2 + 2 * Math.max(1, Math.min(12, n('pairs', 5)))) * (20 + Math.max(10, Math.min(60, n('secs', 60))) + 4) + 3; } // (16 Dec) two warm-ups + two loads a pair
   if (P.get('mode') === 'start') { if (P.get('dry') === '1') return 3 * (20 + 5 + 4) + 1; const nv = 1 + (P.get('t') != null ? P.get('t').split(',').filter(Boolean).length : 8), r = Math.max(1, Math.min(8, n('rounds', 2))), sc = Math.max(10, Math.min(60, n('secs', 25)));
@@ -1082,7 +1424,7 @@ const est = (q) => { const P = new URLSearchParams(q), n = (k, d) => (P.get(k) ?
   if (P.get('mode') === 'hitch') { const nl = (P.get('legs') || '').split(',').filter(Boolean).length || 4; return 60 + Math.max(0, Math.min(120, n('wait', 15))) + nl * (Math.max(5, Math.min(300, n('secs', 48))) + 7); }
   const nt = (P.get('t') || 'roadmerge').split(',').filter(Boolean).length, rounds = Math.max(1, Math.min(4, n('rounds', 2)));
   return (1 + rounds * (1 + nt)) * (n('settle', 45) + 8 * 1.25 + 12); };
-const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start' || P.get('mode') === 'pair' || P.get('mode') === 'regress') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
+const dry = (q) => { const P = new URLSearchParams(q); if (P.get('mode') === 'start' || P.get('mode') === 'pair' || P.get('mode') === 'regress' || P.get('mode') === 'route') P.set('dry', '1'); else if (P.get('mode') === 'lamps') P.set('settle', '1'); else if (P.get('mode') === 'hitch') { P.set('secs', '5'); P.set('wait', '0'); P.set('legs', 'ashby'); } else { P.set('settle', '1'); P.set('rounds', '1'); } return P.toString().replace(/%2C/g, ','); };
 const mins = (s) => Math.max(1, Math.round(s / 60)), clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 document.title = 'Gridless test suite';
 $('bar').style.display = 'none';
@@ -1091,7 +1433,7 @@ top.innerHTML = '<span id="smsg">Starting…</span><span id="snote" style="font-
 const warn = document.createElement('div'); warn.style.cssText = 'position:fixed;left:0;right:0;top:42px;z-index:8;padding:10px 16px;background:#b3261e;color:#fff;display:none;font-weight:600';
 document.body.append(top, warn);
 const list = SUITES[SUITE];
-if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use bench.html?suite=perf, bench.html?suite=quick, bench.html?suite=ideas, bench.html?suite=start, bench.html?suite=start2, bench.html?suite=start3, bench.html?suite=start4, bench.html?suite=start5, bench.html?suite=start6, bench.html?suite=start7, bench.html?suite=start7low, bench.html?suite=start8, bench.html?suite=start8low, bench.html?suite=gfx1, bench.html?suite=gfx2, bench.html?suite=lamps or bench.html?suite=regress.</div>`; $('res').style.display = 'flex'; return; }
+if (!list) { top.remove(); $('card').innerHTML = `<h1>No such test</h1><div>Use ${Object.keys(SUITES).map((k) => 'bench.html?suite=' + k).join(', ')}.</div>`; $('res').style.display = 'flex'; return; }
 const steps = list.map((q) => ({ link: 'bench.html?' + q, run: DRY ? dry(q) : q })); steps.forEach((s) => { s.est = est(s.run); });
 const TOTAL = steps.reduce((a, s) => a + s.est, 0);
 $('snote').textContent = `About ${Math.round(TOTAL / 60)} min. Keep the charger in and this tab on screen.`;
@@ -1111,7 +1453,7 @@ const onVis = () => { if (!document.hidden || cur < 0) return; curHidden = true;
 document.addEventListener('visibilitychange', onVis);
 const left = (i, el) => steps.slice(i + 1).reduce((a, s) => a + s.est, 0) + Math.max(30, steps[i].est - el);
 async function runStep(i) {
-  const st = steps[i], t1 = Date.now(), lim = Math.max(st.est * 2.5, st.est + (/mode=hitch/.test(st.run) ? 900 : 600)) * 1000;
+  const st = steps[i], t1 = Date.now(), lim = (DRY && /mode=route/.test(st.run) ? 3 : 1) * Math.max(st.est * 2.5, st.est + (/mode=hitch/.test(st.run) ? 900 : 600)) * 1000; // (a dry route step: three times, as its loads' own limit; 18 Dec)
   const url = (FAILSTEP === i + 1 ? './bench-no-such-page.html?' : location.pathname + '?') + st.run;
   g.src = url; let last = '', status = '', text = '', seenP = -1;
   for (;;) {
@@ -1170,6 +1512,7 @@ function show() {
 }
 if (S.done && S.txt) { show(); return; }
 (async () => {
+  if (window.__benchSession) { const q = window.__benchSession.ready; smsg.textContent = 'Waiting for another bench session in this browser to end…'; await q; smsg.textContent = ''; } // (v4: one bench session at a time)
   if (!S.build) { try { const h = await (await fetch('./index.html', { cache: 'no-store' })).text(), m = /game\.min\.js\?v=([0-9a-f]+)/.exec(h); S.build = m ? m[1] : 'unkeyed copy (not the test site)'; } catch (e) { S.build = '?'; } save(); }
   while (S.i < steps.length) {
     const i = S.i;

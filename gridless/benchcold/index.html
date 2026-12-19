@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<script>if (!location.hash || location.hash === '#') location.replace('#drive-atlas');</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridless</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<style>
+  :root { --panel: rgba(18,20,24,0.88); --line: #2A2D35; --ink: #F2F3F5; --muted: #A3A8B3; --acc: #FF5A1F; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0a0b0d; color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui { transition: opacity .2s; }
+  body.clean .ui { opacity: 0; pointer-events: none; }
+  .title { position: fixed; top: 22px; left: 26px; pointer-events: none; }
+  .title p { margin: 0 0 4px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--acc); font-weight: 600; }
+  .title h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px; }
+  .title span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+  .panel { position: fixed; top: 16px; right: 16px; width: 260px; max-height: calc(100% - 32px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; backdrop-filter: blur(8px); }
+  .panel h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--acc); }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  select, input[type=color] { width: 100%; min-height: 38px; background: #0d0e11; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 14px; }
+  input[type=color] { padding: 4px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  button { min-height: 38px; background: #181a20; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+  button[aria-pressed=true] { border-color: var(--acc); background: #2a1a13; }
+  .stats { position: fixed; left: 16px; bottom: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+  .stats span { color: var(--muted); }
+  #err { position: fixed; left: 16px; right: 16px; top: 16px; display: none; background: #2a0d0d; border: 1px solid #a33; color: #ffd6d6; padding: 12px 14px; border-radius: 10px; font: 13px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; z-index: 9; max-height: 60%; overflow: auto; }
+  /* L6: a styled screen in the first paint, before any script (drive mode; the load log drives the bar) */
+  #splash { position: fixed; inset: 0; z-index: 40; display: none; background: radial-gradient(120% 90% at 50% 115%, #2a160d 0%, #121012 45%, #0a0b0d 100%); transition: opacity .45s; }
+  body.splash #splash { display: block; }
+  #splash .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, 84vw); }
+  #splash .t { font: 700 clamp(44px, 6vw, 72px)/.95 'Space Grotesk', Inter, system-ui, sans-serif; letter-spacing: -2px; color: var(--ink); }
+  #splash .track { position: relative; height: 40px; margin-top: 30px; }
+  #splash .road { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: rgba(243,241,238,.16); }
+  #splash .lane { position: absolute; left: 0; bottom: 3px; width: calc(100% - 114.7px + 8px); height: 31.7px; }
+  #splash .trail { position: relative; width: 0; height: 100%; transition: width .5s cubic-bezier(.3,.7,.3,1); -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+  #splash .trail i { position: absolute; left: 0; right: 0; border-radius: 2px 0 0 2px; }
+  #splash .trail i:nth-child(1) { top: 11.4px; height: 8.9px; background: linear-gradient(90deg, #FFC24A, #FF5A1F); }
+  #splash .trail i:nth-child(2) { top: 22.2px; height: 2.5px; background: #FF8A4C; }
+  #splash .trail i:nth-child(3) { top: 26.3px; height: 1.5px; background: #FFC24A; opacity: .75; }
+  #splash .car { position: absolute; bottom: 3px; left: calc(var(--p, 0) * (100% - 114.7px)); width: 114.7px; height: 31.7px; transition: left .5s cubic-bezier(.3,.7,.3,1); }
+  #splash .car svg { position: absolute; overflow: visible; }
+  #splash .car .wh { animation: splSpin .42s linear infinite; }
+  @keyframes splSpin { to { transform: rotate(360deg); } }
+  #splash .meta { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px; font: 500 14px/1.4 Inter, system-ui, sans-serif; color: #9aa0a8; }
+  #splash .pct { font: 600 14px/1 'Space Grotesk', Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { #splash .car, #splash .trail { transition: none; } #splash .car .wh { animation: none; } }
+  #splash.out { opacity: 0; pointer-events: none; }
+  /* a failed load: a card in place of the loading bar (z 60, above the splash) */
+  #loadFail { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; width: min(560px, 90vw); padding: 24px 26px 22px; background: rgba(12,13,16,.94); border-radius: 4px; box-shadow: 0 14px 40px rgba(0,0,0,.45); font-family: 'Space Grotesk', Inter, system-ui, sans-serif; }
+  #loadFail b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.3px; }
+  #loadFail p { margin: 10px 0 18px; font: 13px/1.5 ui-monospace, Menlo, monospace; color: #9aa0a8; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
+  #loadFail button { all: unset; cursor: pointer; padding: 7px 13px 8px; border-radius: 2px; font: 600 14px 'Space Grotesk', Inter, sans-serif; background: var(--ink); color: #111317; }
+  #loadFail button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  body.loadfail #splash .mid { visibility: hidden; }
+  /* POLISH 1: the picture broke and the game reloads at the same spot (js/recover.js): a full-screen notice in the
+     "Load failed" card's style, accent bar instead of the warning red, no buttons (the reload follows in ~1.6 s) */
+  #gfxNote { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(11, 12, 14, .94); animation: gfxIn .24s cubic-bezier(.2, .8, .2, 1); }
+  #gfxNote div { position: relative; width: min(520px, calc(100vw - 64px)); padding: 16px 20px 16px 24px; background: rgba(12, 13, 16, .92); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); overflow: hidden; color: #F3F1EE; font: 500 16px/1.3 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  #gfxNote div::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #FF5A1F; }
+  #gfxNote b { display: block; font: 600 20px/1.3 'Space Grotesk', Inter, system-ui, sans-serif; }
+  #gfxNote span { display: block; margin-top: 4px; font-size: 14px; color: #B9BDC6; }
+  @keyframes gfxIn { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #gfxNote { animation: none; } }
+  /* UI step 12: the loading screen on the interface tokens (docs/ui-mock/loading.html): flat background, flat accent
+     trail, Space Grotesk title on the HUD's sizes, progress moved by transform only, and the "Load failed" card at the
+     top with the splash dimmed under it. html.nsp is set in the first body script unless '-oldsplash' (the rules above
+     are then the whole splash, as before). The tokens are the HUD's (.gh below), repeated here because the splash is up
+     before any bundle; no web font is waited for: line heights are fixed, so the font arriving moves nothing. */
+  html.nsp #splash, html.nsp #loadFail {
+    --accent: #FF5A1F; --ink: #F3F1EE; --ink-2: #B9BDC6; --ink-3: #8A9099; --behind: #FF6B5E;
+    --panel: rgba(12, 13, 16, .92); --line: rgba(255, 255, 255, .08); --cap: rgba(255, 255, 255, .14); --r: 4px; --r-s: 2px;
+    --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-fig: 'Space Grotesk', Inter, system-ui, sans-serif;
+    --k: 1; --t-xs: calc(12px * var(--k)); --t-s: calc(14px * var(--k)); --t-m: calc(16px * var(--k)); --t-l: calc(20px * var(--k)); --t-xxl: calc(60px * var(--k));
+    --edge: calc(32px * var(--k)); --gap: calc(8px * var(--k)); --ease: cubic-bezier(.2, .8, .2, 1);
+    color: var(--ink); font: 500 var(--t-m)/1.3 var(--font); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; -webkit-font-smoothing: antialiased; }
+  @media (max-width: 1400px), (max-height: 900px) { html.nsp #splash, html.nsp #loadFail { --k: .86; } }
+  html.nsp #splash { background: #0b0c0e; transition: opacity .24s; }
+  html.nsp #splash .mid { width: min(calc(620px * var(--k)), 84vw); }
+  html.nsp #splash .t { height: calc(var(--t-xxl) * .95); font: 700 var(--t-xxl)/.95 var(--font-fig); letter-spacing: -.03em; white-space: nowrap; }
+  html.nsp #splash .track { margin-top: calc(28px * var(--k)); container-type: inline-size; }
+  html.nsp #splash .road { border-radius: var(--r-s); background: rgba(255, 255, 255, .2); } /* was var(--line) (.08): too faint to read as a road; '-faintroad' */
+  html.nsp.rd8 #splash .road { background: var(--line); }
+  /* the trail is revealed, not resized: the lane window slides right while the trail inside slides back by the same amount */
+  html.nsp #splash .lane { overflow: hidden; transform: translateX(calc((var(--p, 0) - 1) * 100%)); transition: transform .5s var(--ease); }
+  html.nsp #splash .trail { width: 100% !important; transform: translateX(calc((1 - var(--p, 0)) * 100%)); transition: transform .5s var(--ease); -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px); mask-image: linear-gradient(90deg, transparent, #000 64px); }
+  html.nsp #splash .trail i { border-radius: 0; background: var(--accent); }
+  html.nsp #splash .trail i:nth-child(2) { opacity: .7; }
+  html.nsp #splash .trail i:nth-child(3) { opacity: .45; }
+  html.nsp #splash .car { left: 0; transform: translateX(calc(var(--p, 0) * (100cqw - 114.7px))); transition: transform .5s var(--ease), opacity .24s; }
+  html.nsp #splash .meta { height: calc(var(--t-s) * 1.3); margin-top: calc(14px * var(--k)); font: 500 var(--t-s)/1.3 var(--font); color: var(--ink-2); }
+  html.nsp #splash .pct { font: 600 var(--t-s)/1.3 var(--font); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { html.nsp #splash .car, html.nsp #splash .lane, html.nsp #splash .trail { transition: none; } }
+  html.nsp body.loadfail #splash .mid { visibility: visible; }
+  html.nsp body.loadfail #splash .car, html.nsp body.loadfail #splash .trail { opacity: .5; }
+  html.nsp body.loadfail #splash .car .wh { animation: none; }
+  html.nsp #loadFail { top: var(--edge); transform: translateX(-50%); width: min(calc(640px * var(--k)), calc(100vw - 2 * var(--edge))); padding: calc(16px * var(--k)) calc(20px * var(--k)); background: var(--panel); border-radius: var(--r); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); overflow: hidden; }
+  html.nsp #loadFail::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--behind); }
+  html.nsp #loadFail b { font-size: var(--t-l); font-weight: 600; letter-spacing: 0; }
+  html.nsp #loadFail .s { margin-top: 4px; font-size: var(--t-s); color: var(--ink-2); }
+  html.nsp #loadFail pre { margin: calc(12px * var(--k)) 0 0; padding: calc(10px * var(--k)) calc(12px * var(--k)); max-height: 9em; overflow: hidden; background: rgba(255, 255, 255, .04); border-radius: var(--r-s); font: 500 var(--t-xs)/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.nsp #loadFail .acts { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: calc(14px * var(--k)); }
+  html.nsp #loadFail button { display: inline-flex; align-items: center; gap: var(--gap); height: calc(40px * var(--k)); padding: 0 calc(16px * var(--k)); border-radius: var(--r); font: 600 var(--t-m)/1 var(--font); color: var(--ink); background: var(--cap); }
+  html.nsp #loadFail button.pri { background: var(--accent); color: #fff; }
+  html.nsp #loadFail .cap { display: inline-flex; align-items: center; justify-content: center; min-width: calc(22px * var(--k)); height: calc(22px * var(--k)); padding: 0 calc(6px * var(--k)); border-radius: var(--r-s); background: rgba(0, 0, 0, .22); font: 600 var(--t-xs)/1 var(--font); }
+  html.nsp body.loadfail #err { top: auto; bottom: 16px; max-height: 40%; }
+  /* Loading screen 2 (6 Dec; '-splash1' = the screen above, '-oldsplash' = the one before). Same idea: the car drives
+     the bar. html.sp2 swaps #splash's content for the #sp2 template (below #splash). Everything that moves is a CSS
+     transform or opacity on its own small layer (compositor; nothing repaints per frame, no filters, no JS per
+     frame), and all of it stays inside the bar-and-car strip: the compositor redraws the union of what moved, so
+     one full-width or rotated car-sized layer made each frame cost 100x more (traced on SwiftShader; no body bob for
+     the same reason). The bar eases between real steps
+     and never goes back; .wa/.wb restart (per real step) one gloss sweep into the car along the fill and a pulse of the front
+     light that shows only after 1.6 s without a step (an honest 'still working'); between steps only the wheels move. Room for the planned
+     first page ("Drive now" / "Create account"): the block sits a little above centre so a row of two buttons can go
+     after .gx inside .gm without moving the car; loading keeps running behind it. */
+  html.sp2 #splash { --cw: min(calc(276px * var(--k)), 42vw); --ch: calc(var(--cw) * .31); --bh: calc(4px * var(--k)); --ease2: cubic-bezier(.25, .75, .3, 1);
+    background: radial-gradient(60% 42% at 50% 54%, #1b1d22 0%, #101115 48%, #07080a 100%); transition: opacity .28s cubic-bezier(.4, 0, 1, 1) .06s; overflow: hidden; }
+  @media (min-width: 2400px) and (min-height: 1300px) { html.sp2 #splash { --k: 1.35; } }
+  @media (min-width: 3400px) and (min-height: 1900px) { html.sp2 #splash { --k: 1.9; } }
+  /* studio mark (8 Dec, owner): the Fintlock wordmark, bottom centre of the loading screen; '-nobrand' hides it (and the pause menu's) */
+  html.sp2 #splash .fl { position: absolute; left: 50%; bottom: calc(36px * var(--k)); transform: translateX(-50%); height: calc(24px * var(--k)); opacity: .92; }
+  html.sp2 #splash .fl svg { display: block; height: 100%; width: auto; aspect-ratio: 814 / 210; }
+  html.nobrand .fl, html.nobrand .gm-fl { display: none !important; }
+  html.sp2 #splash .gm { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); width: min(calc(1040px * var(--k)), 88vw); }
+  html.sp2 #splash .gw { height: calc(var(--t-xxl) * .95); font: 700 var(--t-xxl)/.95 var(--font-fig); letter-spacing: -.035em; white-space: nowrap; color: var(--ink); }
+  html.sp2 #splash .gt { position: relative; height: calc(var(--ch) + var(--bh)); margin-top: calc(26px * var(--k)); container-type: inline-size; }
+  html.sp2 #splash .gt::before { content: ''; position: absolute; left: -50vw; right: -50vw; top: calc(100% - var(--bh) / 2); height: calc(var(--ch) * 1.4);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 10%, rgba(255, 255, 255, .07) 35%, rgba(255, 255, 255, .07) 65%, rgba(255, 255, 255, 0) 90%) 0 0 / 100% 1px no-repeat, radial-gradient(40% 100% at 50% 0, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0)); }
+  html.sp2 #splash .gb { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bh); border-radius: var(--bh); overflow: hidden;
+    background: linear-gradient(#030304, #0d0e11); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .07); }
+  html.sp2 #splash .gf { will-change: transform; position: absolute; inset: 0; width: 100% !important; border-radius: var(--bh);
+    background: linear-gradient(rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 55%), linear-gradient(90deg, rgba(150, 20, 16, 0), rgba(190, 34, 22, .7) 30%, #ff4a1c 78%, #ff8a4a 96%, #ffe2c8);
+    transform: translateX(calc(var(--p, 0) * (100cqw - var(--cw)) + var(--cw) * .2 - 100cqw)); transition: transform .9s var(--ease2); }
+  html.sp2 #splash .gs { position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--cw) * .5); opacity: 0;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .85), rgba(255, 255, 255, 0)); }
+  html.sp2 #splash.wa .gs { animation: g2sa 1.3s cubic-bezier(.45, 0, .3, 1); }
+  html.sp2 #splash.wb .gs { animation: g2sb 1.3s cubic-bezier(.45, 0, .3, 1); }
+  html.sp2 #splash .gc .gq { left: 93%; top: 34%; width: 26%; height: 30%; opacity: 0; }
+  html.sp2 #splash .gq b { position: absolute; inset: 0; background: radial-gradient(50% 50% at 30% 50%, rgba(240, 246, 255, .5), rgba(240, 246, 255, 0)); animation: g2pl 1.4s ease-in-out 1.6s infinite; }
+  html.sp2 #splash.wa .gq { animation: g2wa .5s 1.6s both; }
+  html.sp2 #splash.wb .gq { animation: g2wb .5s 1.6s both; }
+  html.sp2 #splash .gc { will-change: transform; position: absolute; left: 0; bottom: calc(var(--bh) - var(--ch) * .0323); width: var(--cw); height: var(--ch);
+    transform: translateX(calc(var(--p, 0) * (100cqw - var(--cw)))); transition: transform .9s var(--ease2); }
+  html.sp2 #splash .gc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  html.sp2 #splash .gc .w1, html.sp2 #splash .gc .w2 { inset: auto; left: 73.75%; top: 56.45%; width: 10.5%; height: 33.87%; animation: g2spin .4555s linear infinite; }
+  html.sp2 #splash .gc .w2 { left: 14.75%; }
+  html.sp2 #splash .gc i { position: absolute; pointer-events: none; }
+  html.sp2 #splash .gc .ts { right: 99%; top: 41.5%; width: min(var(--cw) * 1.6, var(--p, 0) * (100cqw - var(--cw))); height: max(1.5px, calc(var(--ch) * .022)); border-radius: 2px; background: linear-gradient(90deg, rgba(255, 40, 30, 0), rgba(255, 52, 36, .9)); }
+  html.sp2 #splash .gc .lg { left: 8%; bottom: calc(var(--ch) * .0323 - var(--bh) * 2.5); width: 24%; height: calc(var(--bh) * 6); background: radial-gradient(50% 50% at 50% 50%, rgba(255, 170, 120, .55), rgba(255, 90, 31, 0)); }
+  html.sp2 #splash .gx { display: flex; justify-content: space-between; align-items: baseline; height: calc(var(--t-s) * 1.3); margin-top: calc(16px * var(--k)); font: 500 var(--t-s)/1.3 var(--font); color: var(--ink-2); }
+  html.sp2 #splash .gp { font: 600 var(--t-m)/1.3 var(--font-fig); color: var(--ink); }
+  html.sp2 #splash.out .gc { transform: translateX(calc(100cqw + 60vw)); transition: transform .42s cubic-bezier(.55, 0, .85, .3); }
+  html.sp2 #splash.out .gf { transform: none; transition: transform .3s var(--ease2); }
+  @keyframes g2spin { to { transform: rotate(360deg); } }
+  @keyframes g2sa { from { transform: translateX(calc(var(--cw) * -2.2)); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+  @keyframes g2sb { from { transform: translateX(calc(var(--cw) * -2.2)); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+  @keyframes g2pl { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+  @keyframes g2wa { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes g2wb { from { opacity: 0; } to { opacity: 1; } }
+  html.sp2 body.loadfail #splash * { animation-play-state: paused !important; }
+  html.sp2 body.loadfail #splash .gt { opacity: .5; }
+  @media (prefers-reduced-motion: reduce) { html.sp2 #splash *, html.sp2 #splash.out * { animation: none !important; transition: none !important; } }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 14px; }
+  /* Interface tokens (docs/ui-mock/tokens.css, owner's choices of 4 Dec). Scoped to .gh, the driving HUD root (js/hud.js),
+     so the Car Lab, loading screen, menu and map keep their own values until they are moved over ('-hudold': not used). */
+  .gh {
+    --accent: #FF5A1F;                    /* the one accent: rev fill at the shift point, gear box, player arrow, bars */
+    --ink: #F3F1EE; --ink-2: #B9BDC6; --ink-3: #8A9099;   /* text and three greys */
+    --ahead: #5AA9FF; --behind: #FF6B5E;  /* split deltas, always with a sign */
+    --bronze: #C8875A; --silver: #C9CED6; --gold: #F2C14E; --author: #6FD08C;
+    --plate: rgba(12, 13, 16, .84); --panel: rgba(12, 13, 16, .92);
+    --line: rgba(255, 255, 255, .08); --cap: rgba(255, 255, 255, .14);
+    --r: 4px; --r-s: 2px;                 /* two radii */
+    --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-fig: 'Space Grotesk', Inter, system-ui, sans-serif;   /* big figures (owner: keep Space Grotesk), tabular digits */
+    --k: 1;
+    --t-xs: calc(12px * var(--k)); --t-s: calc(14px * var(--k)); --t-m: calc(16px * var(--k));
+    --t-l: calc(20px * var(--k)); --t-xl: calc(30px * var(--k)); --t-xxl: calc(60px * var(--k));
+    --edge: calc(32px * var(--k)); --gap: calc(8px * var(--k)); --pad: calc(16px * var(--k));
+    --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    --ease: cubic-bezier(.2, .8, .2, 1); --t-in: .24s; --t-out: .16s;
+  }
+  @media (max-width: 1400px), (max-height: 900px) { .gh { --k: .86; } }
+  @media (prefers-reduced-motion: reduce) { .gh { --t-in: 0s; --t-out: 0s; } }
+  /* Small screens (8 Dec; '-uismallold' = none of this): layout only, same fonts, colours and spacing. Every rule sits in a
+     max-width 1279px query, so nothing changes at 1280 px and wider. html.uis is set in the body script below.
+     Phone portrait (< 600 px wide): HUD minimap cropped to the room left of the speed plate (the map maths keep the
+     256 x 200 box, the box is centred in a narrower frame), key hints wrap above the minimap, level / CR below the feed;
+     pause menu nav as one row of tabs with the page full width under it, key bar above the wordmark; profile, map and
+     garage full width. Short landscape (< 560 px tall): menu and profile start higher so the lists get the room. */
+  @media (max-width: 599px) {
+    html.uis .gh .nav { width: min(calc(256px * var(--k)), calc(100vw - var(--edge) * 2 - var(--gap) - 236px * var(--k))); }
+    html.uis .gh .nav .mm { width: calc(256px * var(--k)); margin-left: calc((100% - 256px * var(--k)) / 2); }
+    html.uis .gh.hw .z-bc { bottom: calc(var(--edge) + 262px * var(--k)); max-width: calc(100vw - var(--edge) * 2); }
+    html.uis .gh .z-tr { top: calc(var(--edge) + 136px * var(--k)); }
+    html.uis .gm .gx-side { left: var(--edge); right: var(--edge); width: auto; top: calc(64px * var(--k)); }
+    html.uis .gm .gx-nav { flex-direction: row; flex-wrap: wrap; column-gap: calc(18px * var(--k)); }
+    html.uis .gm .gx-nav button { font-size: var(--t-m); }
+    html.uis .gm .gx-nav button.cur::before { left: 0; right: 0; top: auto; bottom: calc(3px * var(--k)); width: auto; height: 3px; }
+    html.uis .gm .gx-panel, html.uis .gm .gm-player { left: var(--edge); width: calc(100% - var(--edge) * 2); top: calc(116px * var(--k)); max-height: calc(100% - 116px * var(--k) - var(--edge) - 84px * var(--k)); }
+    html.uis .gm .gx-seg button { min-width: 0; padding-left: calc(9px * var(--k)); padding-right: calc(9px * var(--k)); }
+    html.uis .gm .gx-foot { bottom: calc(var(--edge) + 30px * var(--k)); max-width: calc(100% - var(--edge) * 2); flex-wrap: wrap; justify-content: center; row-gap: calc(8px * var(--k)); column-gap: calc(14px * var(--k)); }
+    html.uis .gp .gp-in { left: var(--edge); right: var(--edge); top: calc(72px * var(--k)); grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; }
+    html.uis .gp .gp-col > * { flex: none; }
+    html.uis .gp .gp-foot { max-width: calc(100% - var(--edge) * 2); flex-wrap: wrap; justify-content: center; row-gap: calc(8px * var(--k)); column-gap: calc(14px * var(--k)); }
+    html.uis .gm2 .mt { max-width: calc(100% - var(--edge) * 2); }
+    html.uis .gm2 .filters { top: calc(var(--edge) + 150px * var(--k)); left: var(--edge); right: auto; max-width: calc(100% - var(--edge) * 2); justify-content: flex-start; }
+    html.uis .gm2 .selcard { flex-wrap: wrap; row-gap: calc(10px * var(--k)); width: calc(100% - var(--edge) * 2); }
+    html.uis .gm2 .selcard > div:first-child { flex: 1 1 100%; }
+    html.uis .gm2 .selcard .acts { margin-left: auto; }
+    html.uis .gg .gg-p { left: var(--edge); width: calc(100% - var(--edge) * 2); }
+    html.uis .gg header, html.uis .gg .gg-car, html.uis .gg footer { padding-left: calc(14px * var(--k)); padding-right: calc(14px * var(--k)); }
+    html.uis .gg .gg-grid { grid-template-columns: calc(84px * var(--k)) repeat(3, minmax(0, 1fr)); gap: 4px; padding-left: calc(10px * var(--k)); padding-right: calc(10px * var(--k)); }
+    html.uis .gg .gg-c { padding-left: calc(8px * var(--k)); padding-right: calc(6px * var(--k)); }
+    html.uis .gg .gg-c span { white-space: normal; }
+    html.uis .gg .gg-stats { grid-template-columns: calc(84px * var(--k)) minmax(0, 1fr) auto; padding-left: calc(14px * var(--k)); padding-right: calc(14px * var(--k)); }
+    html.uis .gg .gg-pl { padding-left: calc(10px * var(--k)); padding-right: calc(10px * var(--k)); }
+    html.uis .gg footer, html.uis .gg .gg-keys { flex-wrap: wrap; row-gap: calc(8px * var(--k)); }
+  }
+  @media (max-width: 1279px) and (max-height: 559px) {
+    html.uis .gm .gx-side { top: calc(72px * var(--k)); }
+    html.uis .gm .gx-panel, html.uis .gm .gm-player { top: calc(72px * var(--k)); max-height: calc(100% - 72px * var(--k) - var(--edge) * 2 - 30px * var(--k)); }
+    html.uis .gm .gm-cpv { top: calc(72px * var(--k)); }
+    html.uis .gp .gp-in { top: calc(72px * var(--k)); }
+  }
+</style>
+<script>
+  // L1: the import map, preloads and the world download are set up here, before any module loads, so the big
+  // files start at time zero instead of after drive.js, its imports and renderer.init(). Three.js comes from the
+  // minified builds (about 1.2 MB instead of 3.7 MB of source to parse); three.webgpu.min.js imports
+  // './three.core.js', so that URL is mapped to the minified core too (one copy of three either way).
+  // '#...-nopre' restores the old order and the unminified builds, for comparison.
+  (function () {
+    var H = location.hash, NOPRE = /-nopre(-|$)/.test(H), V = 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/';
+    var min = NOPRE ? '' : '.min', imports = {
+      'three': V + 'three.webgpu' + min + '.js', 'three/webgpu': V + 'three.webgpu' + min + '.js', 'three/tsl': V + 'three.tsl' + min + '.js',
+      'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/' };
+    if (!NOPRE) imports[V + 'three.core.js'] = V + 'three.core.min.js';
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify({ imports: imports }); document.currentScript.after(im);
+    window.__nopre = NOPRE;
+    var toks = H.replace('#', '').split('-'), drive = toks.indexOf('drive') >= 0, atlas = drive && toks.indexOf('atlas') >= 0;
+    // '-startrec' (tools/bench.html?mode=start): a bench load writes nothing to localStorage (save, settings, quality
+    // votes, crash guard, load steps); reading is untouched. A backstop for anything js/ writes outside the named skips.
+    if (toks.indexOf('startrec') >= 0) try { var SP = Storage.prototype, sI = SP.setItem, rI = SP.removeItem, cl = SP.clear; window.__roBlocked = 0;
+      SP.setItem = function (k, v) { if (this === window.localStorage) { window.__roBlocked++; return; } return sI.call(this, k, v); };
+      SP.removeItem = function (k) { if (this === window.localStorage) { window.__roBlocked++; return; } return rI.call(this, k); };
+      SP.clear = function () { if (this === window.localStorage) { window.__roBlocked++; return; } return cl.call(this); }; } catch (e) { /* no storage */ }
+    if (!drive || NOPRE) return;
+    var wantBake = atlas && toks.indexOf('nobake') < 0;
+    // L3: the generation worker downloads and decodes the world file and builds the ground layers off the main
+    // thread ('-nogenw' does that work on the main thread again). Without a worker, the download still starts now.
+    try {
+      if (!atlas || toks.indexOf('nogenw') >= 0) throw 0;
+      var w = new Worker('./js/genworker.js?v=647dca4b81', { type: 'module' }), res = {};
+      window.__gen = { bake: new Promise(function (r) { res.bake = r; }), layers: new Promise(function (r) { res.layers = r; }), t0: performance.now() };
+      w.onmessage = function (e) { var d = e.data; if (d && res[d.type]) { res[d.type](d.error ? null : d); delete res[d.type]; } };
+      w.onerror = function () { for (var k in res) res[k](null); res = {}; window.__gen.failed = true; };
+      // the worker resolves a relative address against js/, so it asked for js/data/... and got a 404 on every load since 30 Nov; '-bakerelold' = that old address
+      w.postMessage({ bake: wantBake ? (toks.indexOf('bakerelold') >= 0 ? './data/atlas-world.png' : new URL('./data/atlas-world.png', location.href).href) : null, layers: true });
+      if (!wantBake) window.__gen.bake = Promise.resolve(null);
+    } catch (e) { window.__gen = null; if (wantBake) window.__bake = fetch('./data/atlas-world.png', { cache: 'force-cache' }).catch(function () { return null; }); }
+    // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for.
+    // (7 Dec) Nor when the save names another car as the one last driven (a returning Kestrel, Morro or Lark driver: 2.3 MB
+    // raw, 1.2 MB brotli less); drive.js fetches it if the Serata is driven after all, and stops this download when the
+    // address names another car. The hidden old cars load as the Serata (js/carreg.js HIDDEN), so they still fetch it.
+    // A new player (no save) or a Serata driver gets exactly the request as before. '-herolazyold' = always, as before.
+    // The Kite slot holds the Wren unless '-wrenold', the Badger slot the Talus unless '-talusold' (js/carmanifest.js
+    // `takes`): a saved 'kite' is a Wren driver then, a saved 'badger' a Talus driver (SLOTOLD: slot -> its revert token).
+    var SLOTOLD = { kite: 'wrenold', badger: 'talusold' };
+    var heroSaved = null; if (toks.indexOf('herolazyold') < 0 && toks.indexOf('serata') < 0 && toks.indexOf('mcar') < 0) try { heroSaved = JSON.parse(localStorage.getItem('gridless-settings') || '{}').car; } catch (e) { heroSaved = null; }
+    var heroOther = typeof heroSaved === 'string' && heroSaved !== 'serata' && /^[a-z][a-z0-9]*$/.test(heroSaved) && (['kite', 'zenith', 'arcline', 'fjell', 'badger'].indexOf(heroSaved) < 0 || toks.indexOf('oldcars') >= 0 || (SLOTOLD[heroSaved] && toks.indexOf(SLOTOLD[heroSaved]) < 0));
+    if (toks.indexOf('proccar') < 0 && !heroOther && !toks.some(function (t) { return /^(zcar|cgsubd\d)$/.test(t); })) {
+      var heroAb = toks.indexOf('herolazyold') < 0 && typeof AbortController === 'function' ? new AbortController() : null; window.__heroAbort = heroAb;
+      window.__heroTxt = fetch(toks.indexOf('serataclean') >= 0 ? './data/hero-clean.txt' : './data/hero.txt', heroAb ? { signal: heroAb.signal } : undefined).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
+    }
+    var SRC = /-(src|chkbake)(-|$)/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=c4a42d2261']);
+    // (8 Dec) EZ-Tree (3.8 MB raw, 2.8 MB brotli) is only used after the first frame, so it no longer shares the line with
+    // the files the first frame waits for: drive.js starts it once the world file and the Serata body are in
+    // (window.__ezLate). '-ezpreold' = preloaded at time zero, as before.
+    var EZPRE = toks.indexOf('ezpreold') >= 0; window.__ezLate = atlas && !EZPRE;
+    if (atlas) pre = pre.concat(SRC ? ['./js/atlas.js', './js/bake.js', './js/look.js'] : []).concat(EZPRE ? ['https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js'] : []);
+    for (var i = 0; i < pre.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = pre[i]; if (/^https/.test(pre[i])) l.crossOrigin = 'anonymous'; document.head.append(l); }
+  })();
+</script>
+<script>
+  window.__errs = [];
+  function showErr(msg, fatal) { window.__errs.push(msg); const e = document.getElementById('err'); if (!e || !(fatal || /-(errs|stats)(-|$)/.test(location.hash))) return;
+    // the loading screen (z 40) used to cover the error box (z 9), so a failed load looked stuck: while it is up, the
+    // box sits above it, and a fatal error replaces it with a short "Load failed" card ('-errs' still lists everything)
+    const sp = document.getElementById('splash'), loading = sp && document.body.classList.contains('splash') && !sp.classList.contains('out');
+    if (loading && fatal) { loadFail(msg); if (!/-(errs|stats)(-|$)/.test(location.hash)) return; }
+    e.style.display = 'block'; e.style.zIndex = loading ? 61 : ''; e.textContent = window.__errs.slice(-6).join('\n\n'); }
+  function loadFail(msg) { if (document.getElementById('loadFail')) return;
+    const lines = String(msg).replace(/^Load failed:\s*/, '').split('\n').map((l) => l.trim()).filter(Boolean), at = lines.slice(1).find((l) => /^at /.test(l));
+    const d = document.createElement('div'); d.id = 'loadFail'; d.setAttribute('role', 'alert');
+    if (document.documentElement.classList.contains('nsp')) return loadFail2(d, msg, lines, at);
+    d.innerHTML = '<b>Load failed</b><p></p><button type="button">Reload</button>';
+    d.querySelector('p').textContent = lines[0] + (at ? '\n' + at.replace(/\(?https?:\/\/[^)]*\/([^/)]+)\)?$/, '$1') : '');
+    d.querySelector('button').onclick = () => location.reload();
+    document.body.append(d); document.body.classList.add('loadfail'); try { document.getAnimations().forEach(function (a) { a.pause(); }); } catch (e) {} d.querySelector('button').focus(); }
+  // UI step 12 ('-oldsplash' = the card above): the mock's error card at the top, the splash dimmed under it and
+  // stopped where it was; Enter reloads, "Copy report" puts the error, tokens and browser on the clipboard
+  function loadFail2(d, msg, lines, at) {
+    const pe = document.getElementById('splashPct'), me = document.getElementById('splashMsg'), pct = pe ? pe.textContent : '', stage = me ? (me.dataset.stage || me.textContent) : '';
+    d.innerHTML = '<b>Load failed</b><div class="s"></div><pre></pre><div class="acts"><button type="button" class="pri"><span class="cap">Enter</span>Reload</button><button type="button">Copy report</button></div>';
+    d.querySelector('.s').textContent = (pct ? 'Stopped at ' + pct + '. ' : '') + 'Reload to try again.';
+    d.querySelector('pre').textContent = lines[0] + (at ? '\n    ' + at.replace(/\(?https?:\/\/[^)]*\/([^/)]+)\)?$/, '$1') : '');
+    const [rb, cb] = d.querySelectorAll('button'); rb.onclick = () => location.reload();
+    cb.onclick = () => { const rep = ['Gridless load failed at ' + pct + ' (' + stage + ')', location.hash, navigator.userAgent, String(msg)].join('\n');
+      const ok = () => (cb.lastChild.textContent = 'Copied'), no = () => (cb.lastChild.textContent = 'Copy failed');
+      try { navigator.clipboard.writeText(rep).then(ok, no); } catch (e) { no(); } };
+    addEventListener('keydown', (e) => { if (e.key === 'Enter' && document.activeElement !== cb) { e.preventDefault(); location.reload(); } });
+    if (me) me.textContent = 'Stopped';
+    document.body.append(d); document.body.classList.add('loadfail'); try { document.getAnimations().forEach(function (a) { a.pause(); }); } catch (e) {} rb.focus(); }
+  window.addEventListener('error', (ev) => showErr('Error: ' + (ev.message || ev) + (ev.filename ? '\n  at ' + ev.filename.split('/').pop() + ':' + ev.lineno : '')));
+  window.addEventListener('unhandledrejection', (ev) => showErr('Rejection: ' + (ev.reason && (ev.reason.stack || ev.reason.message) || ev.reason)));
+  const _ce = console.error; console.error = function (...a) { try { showErr('console.error: ' + a.map(x => (x && x.stack) || String(x)).join(' ').slice(0, 600)); } catch (e) {} _ce.apply(console, a); };
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="flw" viewBox="0 0 814 210"><g transform="translate(16.6,186.5)"><path d="M68.4-111.6L68.4-83.2L50-83.2L50 0L15.8 0L15.8-83.2L3.4-83.2L3.4-111.6L15.8-111.6L15.8-114.8Q15.8-135.4 27.6-146.1Q39.4-156.8 62.2-156.8L62.2-156.8Q66-156.8 67.8-156.6L67.8-156.6L67.8-127.6Q58-128.2 54-124.8Q50-121.4 50-112.6L50-112.6L50-111.6L68.4-111.6ZM101.6-123.2Q92.6-123.2 86.9-128.5Q81.2-133.8 81.2-141.6L81.2-141.6Q81.2-149.6 86.9-154.9Q92.6-160.2 101.6-160.2L101.6-160.2Q110.4-160.2 116.1-154.9Q121.8-149.6 121.8-141.6L121.8-141.6Q121.8-133.8 116.1-128.5Q110.4-123.2 101.6-123.2L101.6-123.2ZM84.4-111.6L118.6-111.6L118.6 0L84.4 0L84.4-111.6ZM211.4-112.8Q231-112.8 242.7-100.1Q254.4-87.4 254.4-65.2L254.4-65.2L254.4 0L220.4 0L220.4-60.6Q220.4-71.8 214.6-78Q208.8-84.2 199-84.2L199-84.2Q189.2-84.2 183.4-78Q177.6-71.8 177.6-60.6L177.6-60.6L177.6 0L143.4 0L143.4-111.6L177.6-111.6L177.6-96.8Q182.8-104.2 191.6-108.5Q200.4-112.8 211.4-112.8L211.4-112.8ZM328.2-29L340.4-29L340.4 0L323 0Q304.4 0 294-9.1Q283.6-18.2 283.6-38.8L283.6-38.8L283.6-83.2L270-83.2L270-111.6L283.6-111.6L283.6-138.8L317.8-138.8L317.8-111.6L340.2-111.6L340.2-83.2L317.8-83.2L317.8-38.4Q317.8-33.4 320.2-31.2Q322.6-29 328.2-29L328.2-29ZM359.4-148L393.6-148L393.6 0L359.4 0L359.4-148Z" fill="#ffffff"/><path d="M539-55.8Q539-73.2 546.1-86.2Q553.2-99.2 565.9-106.2Q578.6-113.2 595-113.2L595-113.2Q616-113.2 630.1-102.2Q644.2-91.2 648.6-71.2L648.6-71.2L612.2-71.2Q607.6-84 594.4-84L594.4-84Q585-84 579.4-76.7Q573.8-69.4 573.8-55.8L573.8-55.8Q573.8-42.2 579.4-34.9Q585-27.6 594.4-27.6L594.4-27.6Q607.6-27.6 612.2-40.4L612.2-40.4L648.6-40.4Q644.2-20.8 630-9.6Q615.8 1.6 595 1.6L595 1.6Q578.6 1.6 565.9-5.4Q553.2-12.4 546.1-25.4Q539-38.4 539-55.8L539-55.8ZM777.4 0L735 0L701-46.8L701 0L666.8 0L666.8-148L701-148L701-66.2L734.8-111.6L777-111.6L730.6-55.6L777.4 0Z" fill="#ffffff"/><path d="M 440.3 -85 L 440.3 -130 A 26 26 0 0 1 492.3 -130 L 492.3 -85" fill="none" stroke="#fec005" stroke-width="21"/><path d="M 407.3 -55.8 a 59 59 0 1 0 118 0 a 59 59 0 1 0 -118 0 Z M 440.3 -55.8 a 26 26 0 1 0 52 0 a 26 26 0 1 0 -52 0 Z" fill="#fec005" fill-rule="evenodd"/></g></symbol></svg>
+<script>(function () { var t = location.hash.replace('#', '').split('-'); if (t.indexOf('drive') >= 0) document.body.className = 'splash'; if (t.indexOf('oldsplash') < 0) { document.documentElement.classList.add('nsp'); if (t.indexOf('splash1') < 0) document.documentElement.classList.add('sp2'); } if (t.indexOf('nobrand') >= 0) document.documentElement.classList.add('nobrand'); if (t.indexOf('uismallold') < 0) document.documentElement.classList.add('uis'); if (t.indexOf('faintroad') >= 0) document.documentElement.classList.add('rd8'); })();</script>
+<div id="splash"><div class="mid"><div class="t">Gridless</div><div class="track" aria-hidden="true"><div class="road"></div><div class="lane"><div class="trail" id="splashBar"><i></i><i></i><i></i></div></div><div class="car"><svg width="114.7" height="31.7" viewBox="0 0 114.7 31.7" style="left:0;top:0"><path d="M0 12.5L1.4 10.1L6.5 8.8L14.2 8.3L21.4 7.7L28.6 6L35.8 3.7L43 1.8L49 1.2L55 2L61 5.4L65.8 8.8L69.4 10.8L72.2 11.7L81.4 12.5L91 13.2L100.6 14L107.8 14.9L111.4 16L113.3 17L114.7 19.2L114.7 23L113.3 25.9L110.2 28.1L103 29L20.2 28.8L15.4 28.1L10.6 26.2L5.8 24.2L2.2 22.8L0.7 20.9L0 18.2Z" fill="#ece9e4"/><path d="M20.2 9.2L22.1 9L24 8.5L25.9 8.1L27.8 7.6L29.8 7.1L31.7 6.5L33.6 5.8L35.5 5.2L37.4 4.7L39.4 4.2L41.3 3.7L43.2 3.3L45.1 3.1L47 2.9L49 2.7L50.9 2.9L52.8 3.2L54.7 3.4L56.6 4.4L58.6 5.5L60.5 6.6L62.4 7.8L64.3 9.2L66.2 10.5L66.2 11L64.3 9.8L62.4 9.7L60.5 9.6L58.6 9.4L56.6 9.3L54.7 9.2L52.8 9.1L50.9 9L49 8.9L47 8.8L45.1 8.7L43.2 8.7L41.3 8.5L39.4 8.4L37.4 8.3L35.5 8.2L33.6 8.1L31.7 8L29.8 7.9L27.8 8.1L25.9 8.5L24 9L22.1 9.4L20.2 9.7Z" fill="#1d232b"/><rect x="0.4" y="12.7" width="3" height="2.6" rx="1.2" fill="#FF3B2F"/><rect x="110.9" y="15.8" width="3.6" height="2" rx="1" fill="#FFE9B8"/></svg><svg class="wh" style="left:83.9px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg><svg class="wh" style="left:16.7px;top:15.1px" width="16.6" height="16.6" viewBox="0 0 16.6 16.6"><circle cx="8.3" cy="8.3" r="8.3" fill="#0c0e11"/><circle cx="8.3" cy="8.3" r="5.6" fill="#8d939b"/><g stroke="#2a2e35" stroke-width="1.6" stroke-linecap="round"><line x1="8.3" y1="8.3" x2="13.4" y2="8.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="13.2"/><line x1="8.3" y1="8.3" x2="4.1" y2="11.3"/><line x1="8.3" y1="8.3" x2="4.1" y2="5.3"/><line x1="8.3" y1="8.3" x2="9.9" y2="3.4"/></g><circle cx="8.3" cy="8.3" r="1.5" fill="#2a2e35"/></svg></div></div><div class="meta"><span id="splashMsg" aria-live="polite">Loading</span><span class="pct" id="splashPct">0%</span></div></div></div>
+<template id="sp2"><div class="gm"><div class="gw">Gridless</div><div class="gt" aria-hidden="true"><div class="gb"><div class="gf" id="splashBar"><b class="gs"></b></div></div><div class="gc"><i class="ts"></i><i class="lg"></i><i class="gq"><b></b></i>
+<svg viewBox="0 0 400 124"><defs>
+<path id="g2b" d="M16 106C9 104 6 99 5 92L4 78C4 66 5 58 9 52C11 50 13 49 16 48.6C26 47.5 36 46 48 42.5C70 30 105 13 150 8C170 6 188 6 200 9C220 17 240 30 258 39C290 42 340 46 372 51C386 54 394 57 397 62C399 68 399 80 398 88C397 96 394 102 388 106L349 106A36 36 0 1 0 283 106L113 106A36 36 0 1 0 47 106Z"/>
+<path id="g2g" d="M252 41L199 13C185 11.5 165 11.5 150 12.5C120 14 92 25 72 38C130 39 200 40 252 41Z"/>
+<clipPath id="g2c"><use href="#g2b"/></clipPath><clipPath id="g2d"><use href="#g2g"/></clipPath>
+<linearGradient id="g2p" x1="0" y1="0" x2="0" y2="124" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#eceff2"/><stop offset=".28" stop-color="#b2b8c0"/><stop offset=".36" stop-color="#fbfcfd"/><stop offset=".41" stop-color="#a1a8b1"/><stop offset=".52" stop-color="#5d646d"/><stop offset=".68" stop-color="#7d848d"/><stop offset=".77" stop-color="#9ca3ab"/><stop offset=".83" stop-color="#3a3f45"/></linearGradient>
+<linearGradient id="g2q" x1="0" y1="10" x2="0" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4a5563"/><stop offset=".45" stop-color="#1b2028"/><stop offset="1" stop-color="#0b0d11"/></linearGradient>
+<linearGradient id="g2r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="g2h"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2s"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2t"><stop offset="0" stop-color="#ff3a2a" stop-opacity=".7"/><stop offset="1" stop-color="#ff3a2a" stop-opacity="0"/></radialGradient>
+<linearGradient id="g2l"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".4" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="g2f"><stop offset="0" stop-color="#eef4ff" stop-opacity=".75"/><stop offset="1" stop-color="#eef4ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="g2y" x1="0" y1="-29" x2="0" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a3f46"/><stop offset=".5" stop-color="#16181c"/><stop offset="1" stop-color="#0c0d10"/></linearGradient>
+<g id="g2k"><path d="M-3.4-19L-.5-19L-.9-5.6L-2-5.2Z"/><path d="M3.4-19L.5-19L.9-5.6L2-5.2Z"/></g>
+<g id="g2w"><circle r="20.2" fill="none" stroke="#dfe3e8" stroke-width="1.5"/><circle r="18.9" fill="none" stroke="#4d535b" stroke-width=".9"/><g fill="#c7ccd3"><use href="#g2k"/><use href="#g2k" transform="rotate(72)"/><use href="#g2k" transform="rotate(144)"/><use href="#g2k" transform="rotate(216)"/><use href="#g2k" transform="rotate(288)"/></g><circle r="5.4" fill="#aeb4bc"/><circle r="2.6" fill="#24282d"/></g>
+<g id="g2a"><path d="M-32.7 15A36 36 0 1 1 32.7 15Z" fill="#060708"/><circle r="25" fill="none" stroke="url(#g2y)" stroke-width="8"/><circle r="27.6" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width=".7"/><circle r="17" fill="#3c4148"/><circle r="8" fill="#22262b"/><path d="M-17.4-6.3A18.5 18.5 0 0 1-6.3-17.4L-3.9-10.8A11.5 11.5 0 0 0-10.8-3.9Z" fill="#d0461b"/></g>
+<linearGradient id="g2v" x1="0" y1="127" x2="0" y2="160" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="g2m" maskUnits="userSpaceOnUse" x="-20" y="127" width="440" height="40"><rect x="-20" y="127" width="440" height="40" fill="url(#g2v)"/></mask>
+</defs>
+<g mask="url(#g2m)"><g transform="matrix(1 0 0 -1 0 254)"><use href="#g2b" fill="url(#g2p)"/><use href="#g2a" x="80" y="91"/><use href="#g2a" x="316" y="91"/><use href="#g2w" x="80" y="91"/><use href="#g2w" x="316" y="91"/></g></g>
+<ellipse cx="200" cy="120" rx="198" ry="5.5" fill="url(#g2s)"/><ellipse cx="80" cy="120" rx="30" ry="2.4" fill="url(#g2s)"/><ellipse cx="316" cy="120" rx="30" ry="2.4" fill="url(#g2s)"/>
+<use href="#g2a" x="80" y="91"/><use href="#g2a" x="316" y="91"/></svg>
+<svg class="w2" viewBox="-21 -21 42 42"><use href="#g2w"/></svg><svg class="w1" viewBox="-21 -21 42 42"><use href="#g2w"/></svg>
+<svg class="bd" viewBox="0 0 400 124"><use href="#g2b" fill="url(#g2p)"/>
+<g clip-path="url(#g2c)"><ellipse cx="66" cy="60" rx="62" ry="13" fill="url(#g2h)"/><ellipse cx="330" cy="60" rx="50" ry="9" fill="url(#g2h)" opacity=".7"/>
+<path d="M8 51C60 46.5 160 45.5 250 47C310 48 360 52 394 60" fill="none" stroke="#fff" stroke-width="1.1" stroke-opacity=".85"/><path d="M50 86C150 83 250 83 352 88" fill="none" stroke="#fff" stroke-width=".8" stroke-opacity=".18"/>
+<rect x="100" y="99" width="200" height="8" fill="#16191d"/><path d="M113 99.5H283" stroke="#fff" stroke-opacity=".14" stroke-width=".7"/>
+<path d="M372 92C384 92 395 93 399 90L397 99C395 103 392 105 388 107L364 107Z" fill="#121418"/><path d="M2 86C12 88 24 89 36 89C42 89 46 92 47 99L48 107L10 107Z" fill="#1b1e23"/><path d="M2 95C14 98 30 99 46 99L48 107L10 107Z" fill="#101215"/><path d="M5 79C14 80.5 24 81 34 81" stroke="#fff" stroke-opacity=".2" stroke-width=".7" fill="none"/>
+<g fill="none" stroke="#1e2227" stroke-width=".8"><path d="M258 43C266 60 270 80 268 104"/><path d="M168 41C168 60 170 85 172 104"/><path d="M98 39C106 52 117 64 120 78L119 104"/></g>
+<rect x="224" y="52.5" width="15" height="1.8" rx=".9" fill="#2a2e34"/><rect x="138" y="51.5" width="15" height="1.8" rx=".9" fill="#2a2e34"/></g>
+<path d="M150 9.2C112 13.5 78 29 52 42.4L58 42.5C82 31.5 114 16 151 12.6Z" fill="url(#g2q)"/><use href="#g2g" fill="url(#g2q)"/>
+<g clip-path="url(#g2d)"><rect x="190" y="18" width="10" height="16" rx="3" fill="#2a3039"/><rect x="118" y="21" width="9" height="15" rx="3" fill="#252a32"/><path d="M168 8L200 8L160 44L128 44Z" fill="url(#g2r)"/><path d="M110 8L124 8L90 44L76 44Z" fill="url(#g2r)" opacity=".6"/></g>
+<path d="M163 11.5L169 11.5L172 40.7L166 40.5Z" fill="#0b0c0f"/><path d="M99 21L102.5 20L99.5 39L96 38.8Z" fill="#0b0c0f"/>
+<use href="#g2g" fill="none" stroke="#dde2e8" stroke-opacity=".55" stroke-width=".9"/>
+<path d="M240 41L251 36C257 35 259 38 257 42L246 44Z" fill="#2b3036"/>
+<path d="M46 42C70 30 105 13 150 8C170 6 188 6 200 9C220 17 240 30 258 39" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/>
+<ellipse cx="6" cy="52.5" rx="24" ry="7" fill="url(#g2t)"/><path d="M4 53.5L21 51.5" stroke="#ff3a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M4.5 53.3L20 51.6" stroke="#ffb3a6" stroke-width=".6" stroke-linecap="round"/>
+<ellipse cx="396" cy="61" rx="16" ry="5" fill="url(#g2f)"/><path d="M372 61.4H436" stroke="url(#g2l)" stroke-width=".9"/><path d="M377 56.5L396.5 61.5" stroke="#f4f8ff" stroke-width="1.8" stroke-linecap="round"/><path d="M380 57.4L396 61.4" stroke="#fff" stroke-width=".6" stroke-linecap="round"/></svg>
+</div></div><div class="gx"><span id="splashMsg" aria-live="polite">Loading</span><span class="gp" id="splashPct">0%</span></div></div><div class="fl" role="img" aria-label="Fintlock"><svg viewBox="0 0 814 210"><use href="#flw"/></svg></div></template>
+<script>(function () { var s = document.getElementById('splash'), t = document.getElementById('sp2'); if (s && t && document.documentElement.classList.contains('sp2')) { s.replaceChildren(t.content.cloneNode(true)); s.className = 'wa'; s._p = 0; } })();</script>
+<script>window.__splash = function (p, glide) { var s = document.getElementById('splash'); if (s && s._p !== undefined) { p = Math.max(p, s._p); if (!glide && p > s._p + 1e-3) { s.classList.toggle('wa'); s.classList.toggle('wb'); } s._p = p; } if (s) s.style.setProperty('--p', p.toFixed(4)); var e = document.getElementById('splashPct'); if (e) e.textContent = Math.round(p * 100) + '%'; };</script>
+<script>/* UI step 14 ('-glideold' = step 13's bar, moved by a timer): the bar and the car run on one clock, as an
+   animation the browser plays by itself, so they keep moving while the game is busy loading. Steady pace to 90% over
+   the time the last load took (12 s on a first visit), then slowing toward 97%; finish() runs the rest when the game is ready. */
+(function () { var d = document, H = location.hash.replace('#', ''), s = d.getElementById('splash');
+  if (!s || !d.documentElement.classList.contains('sp2') || !d.body.classList.contains('splash') || /(^|-)(glideold|nosmooth)(-|$)/.test(H) || !s.animate) return;
+  var T = 12000; try { var o = JSON.parse(localStorage.getItem('gridless-loadsteps') || '{}'), v = +o[(/(^|-)atlas(-|$)/.test(H) ? 'atlas' : 'drive') + 'T']; if (v > 1500 && v < 180000) T = v; } catch (e) {}
+  var gt = s.querySelector('.gt'), gf = s.querySelector('.gf'), gc = s.querySelector('.gc'), an = [], end = 0, pe = 0, te = 0; if (!gt || !gf || !gc) return;
+  function P(t) { if (end) return Math.min(1, pe + (1 - pe) * (t - te) / 450); if (t < T) return 0.9 * t / T; var u = Math.min(1, (t - T) / (2 * T)); return 0.9 + 0.07 * (1 - (1 - u) * (1 - u)); }
+  function run() { var W = gt.getBoundingClientRect().width, C = gc.getBoundingClientRect().width, now = performance.now(); if (!W || !C) return;
+    function fx(p) { return 'translateX(' + (p * (W - C) + C * 0.2 - W).toFixed(2) + 'px)'; } function cx(p) { return 'translateX(' + (p * (W - C)).toFixed(2) + 'px)'; }
+    for (var i = 0; i < an.length; i++) an[i].cancel(); an = [];
+    var ts = gc.querySelector('.ts'), L = Math.min(C * 1.6, W - C), off = innerWidth * 0.6;
+    if (ts) { ts.style.width = L.toFixed(1) + 'px'; ts.style.transformOrigin = '100% 50%'; ts.style.willChange = 'transform'; // the tail-light trail grows with the distance driven
+      var a0 = ts.animate(end ? [{ transform: 'scaleX(' + Math.min(1, pe * (W - C) / L).toFixed(3) + ')' }, { transform: 'scaleX(1)' }] : [{ transform: 'scaleX(0)', easing: 'linear' }, { transform: 'scaleX(1)', offset: Math.min(1 / 3, L / (W - C) / 0.9 / 3) }, { transform: 'scaleX(1)' }], { duration: end ? 450 : 3 * T, fill: 'forwards' }); a0.currentTime = end ? Math.min(450, now - te) : Math.min(3 * T, now); an.push(a0); }
+    var R = (wb[0] ? wb[0].getBoundingClientRect().width : C * 0.105) / 2, rot = function (px) { return 'rotate(' + (px / R * 57.2958).toFixed(1) + 'deg)'; };
+    wb.forEach(function (w) { var a1 = w.animate(end ? [{ transform: rot(pe * (W - C)) }, { transform: rot(W + off) }] : [{ transform: rot(0), easing: 'linear' }, { transform: rot(0.9 * (W - C)), offset: 1 / 3, easing: 'ease-out' }, { transform: rot(0.97 * (W - C)) }], end ? { duration: 450, fill: 'forwards', easing: 'cubic-bezier(.55, 0, .85, .3)' } : { duration: 3 * T, fill: 'forwards' }); a1.currentTime = end ? Math.min(450, now - te) : Math.min(3 * T, now); an.push(a1); });
+    [[gf, fx], [gc, cx]].forEach(function (e) { var k, opt, a;
+      if (end) { k = e[0] === gc ? [{ transform: e[1](pe) }, { transform: 'translateX(' + (W + off).toFixed(1) + 'px)' }] : [{ transform: e[1](pe) }, { transform: 'translateX(0px)' }]; opt = { duration: 450, fill: 'forwards', easing: e[0] === gc ? 'cubic-bezier(.55, 0, .85, .3)' : 'cubic-bezier(.25, .75, .3, 1)' }; } // the car drives off the end as the screen fades (as .out did)
+      else { k = [{ transform: e[1](0), easing: 'linear' }, { transform: e[1](0.9), offset: 1 / 3, easing: 'ease-out' }, { transform: e[1](0.97) }]; opt = { duration: 3 * T, fill: 'forwards' }; }
+      a = e[0].animate(k, opt); a.currentTime = end ? Math.min(450, now - te) : Math.min(3 * T, now); an.push(a); }); }
+  // wheels: each sits in its own plain box that is turned (a box is always its own layer, so it keeps turning while
+  // the game is busy) and rolls with the car: the angle is the distance driven over the wheel radius, on the car's clock
+  var wb = [].map.call(gc.querySelectorAll('.w1, .w2'), function (w) { var b = d.createElement('i'), cs = getComputedStyle(w); b.style.cssText = 'left:' + cs.left + ';top:' + cs.top + ';width:' + cs.width + ';height:' + cs.height + ';will-change:transform';
+    var r = w.getBoundingClientRect(), g = gc.getBoundingClientRect(); b.style.left = ((r.left - g.left) / g.width * 100) + '%'; b.style.top = ((r.top - g.top) / g.height * 100) + '%'; b.style.width = (r.width / g.width * 100) + '%'; b.style.height = (r.height / g.height * 100) + '%';
+    w.parentNode.insertBefore(b, w); b.appendChild(w); w.style.cssText = 'animation:none;left:0;top:0;width:100%;height:100%'; return b; });
+  run(); addEventListener('resize', run);
+  var pc = d.getElementById('splashPct'), iv = setInterval(function () { if (!s.isConnected) return clearInterval(iv); var tx = Math.round(P(performance.now()) * 100) + '%'; if (pc && pc.textContent !== tx) pc.textContent = tx; }, 80); // the number follows the same clock from the first moment
+  window.__splashClock = { p: function () { return P(performance.now()); }, finish: function () { if (end) return; te = performance.now(); pe = P(te); end = 1; run(); } };
+})();</script>
+<canvas id="c" aria-label="3D car showroom"></canvas>
+<div id="loading">Building the car…</div>
+<div id="err" role="alert"></div>
+<div class="title ui"><p>Gridless · Car Lab v0.2</p><h1 id="carName">—</h1><span id="carSub"></span></div>
+<aside class="panel ui" aria-label="Car Lab controls">
+  <h2>Car</h2>
+  <label>Model<select id="selCar"></select></label>
+  <h2>Paint</h2>
+  <label>Finish<select id="selPaint"></select></label>
+  <label>Colour<input type="color" id="inColor"></label>
+  <div class="row"><button id="btnWing" aria-pressed="true">Rear wing</button></div>
+  <h2>View</h2>
+  <label>Scene<select id="selScene"><option value="studio">Studio</option><option value="road">Road, golden hour</option></select></label>
+  <label>Camera<select id="selCam">
+    <option value="front34">Front three-quarter</option><option value="rear34">Rear three-quarter</option><option value="side">Side</option><option value="front">Front</option><option value="rear">Rear</option><option value="low">Low hero</option><option value="top">Top</option><option value="wheel">Wheel detail</option>
+  </select></label>
+  <div class="row"><button id="btnSpin" aria-pressed="false">Turntable</button><button id="btnLights" aria-pressed="false">Lights</button></div>
+  <div class="row"><button id="btnPost" aria-pressed="true">Post FX</button><button id="btnClean" aria-pressed="false">Hide UI</button></div>
+</aside>
+<div class="stats ui"><div><span>Backend</span> <b id="stBackend">—</b></div><div><span>FPS</span> <b id="stFps">—</b> <span>· tris</span> <b id="stTris">—</b></div><div><span>Build</span> <b id="stBuild">—</b></div><div><span>Frame</span> <b id="stGpu">—</b></div></div>
+<script type="module">
+  // drive mode has its own entry point; everything else is the car lab
+  const drive = location.hash.replace("#", "").split("-").includes("drive");
+  // L5: the bundled, minified game (one file); '-src' (or '-nopre', '-chkbake') loads the source modules instead
+  const src = window.__nopre || /-(src|chkbake)(-|$)/.test(location.hash);
+  // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
+  const sd = /splashdemo(\d+)/.exec(location.hash);
+  if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
+  import(/(^#|-)probe(-|$)/.test(location.hash) ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=c4a42d2261") : (src ? "./js/main.js" : "./js/lab.min.js?v=3053d957e1")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+</script>
+</body>
+</html>
