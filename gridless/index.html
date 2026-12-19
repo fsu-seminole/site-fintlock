@@ -256,6 +256,12 @@
       SP.clear = function () { if (this === window.localStorage) { window.__roBlocked++; return; } return cl.call(this); }; } catch (e) { /* no storage */ }
     if (!drive || NOPRE) return;
     var wantBake = atlas && toks.indexOf('nobake') < 0;
+    // the world file's address carries its bake key, so a browser holding an older world file in its cache fetches the new
+    // one ('force-cache' would otherwise keep serving the old file, the key check fails and the world is rebuilt on the main
+    // thread). Must equal js/bakekey.js (tools/bakekey.mjs --check, run by tools/chk.sh; tools/worldbake.mjs writes both).
+    // drive.js builds the same address from js/bakekey.js, so a fallback fetch hits the same cache entry. '-bakeverold':
+    // the plain address.
+    var BAKE_KEY = '08928e1b', BAKE_URL = new URL('./data/atlas-world.png' + (toks.indexOf('bakeverold') >= 0 ? '' : '?v=' + BAKE_KEY), location.href).href;
     // L3: the generation worker downloads and decodes the world file and builds the ground layers off the main
     // thread ('-nogenw' does that work on the main thread again). Without a worker, the download still starts now.
     try {
@@ -265,9 +271,9 @@
       w.onmessage = function (e) { var d = e.data; if (d && res[d.type]) { res[d.type](d.error ? null : d); delete res[d.type]; } };
       w.onerror = function () { for (var k in res) res[k](null); res = {}; window.__gen.failed = true; };
       // the worker resolves a relative address against js/, so it asked for js/data/... and got a 404 on every load since 30 Nov; '-bakerelold' = that old address
-      w.postMessage({ bake: wantBake ? (toks.indexOf('bakerelold') >= 0 ? './data/atlas-world.png' : new URL('./data/atlas-world.png', location.href).href) : null, layers: true });
+      w.postMessage({ bake: wantBake ? (toks.indexOf('bakerelold') >= 0 ? './data/atlas-world.png' : BAKE_URL) : null, layers: true });
       if (!wantBake) window.__gen.bake = Promise.resolve(null);
-    } catch (e) { window.__gen = null; if (wantBake) window.__bake = fetch('./data/atlas-world.png', { cache: 'force-cache' }).catch(function () { return null; }); }
+    } catch (e) { window.__gen = null; if (wantBake) window.__bake = fetch(BAKE_URL, { cache: 'force-cache' }).catch(function () { return null; }); }
     // the Meshy hero body (base64 GLB text) downloads from time zero too, unless another car or '-proccar' is asked for.
     // (7 Dec) Nor when the save names another car as the one last driven (a returning Kestrel, Morro or Lark driver: 2.3 MB
     // raw, 1.2 MB brotli less); drive.js fetches it if the Serata is driven after all, and stops this download when the
@@ -283,7 +289,7 @@
       window.__heroTxt = fetch(toks.indexOf('serataclean') >= 0 ? './data/hero-clean.txt' : './data/hero.txt', heroAb ? { signal: heroAb.signal } : undefined).then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
     }
     var SRC = /-(src|chkbake)(-|$)/.test(H), pre = [V + 'three.webgpu.min.js', V + 'three.core.min.js', V + 'three.tsl.min.js'];
-    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=c4a42d2261']);
+    pre = pre.concat(SRC ? ['./js/drive.js', './js/loadlog.js', './js/quality.js', './js/specs.js', './js/car.js', './js/vehicle.js', './js/world.js'] : ['./js/game.min.js?v=8029656d37']);
     // (8 Dec) EZ-Tree (3.8 MB raw, 2.8 MB brotli) is only used after the first frame, so it no longer shares the line with
     // the files the first frame waits for: drive.js starts it once the world file and the Serata body are in
     // (window.__ezLate). '-ezpreold' = preloaded at time zero, as before.
@@ -428,7 +434,7 @@
   // '#splashdemoNN': the loading screen held at NN% (design check; the game does not load)
   const sd = /splashdemo(\d+)/.exec(location.hash);
   if (sd) { document.body.className = 'splash'; window.__splash(+sd[1] / 100); document.getElementById('splashBar').style.width = sd[1] + '%'; document.getElementById('splashMsg').textContent = 'Loading trees'; } else
-  import(/(^#|-)probe(-|$)/.test(location.hash) ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=c4a42d2261") : (src ? "./js/main.js" : "./js/lab.min.js?v=3053d957e1")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
+  import(/(^#|-)probe(-|$)/.test(location.hash) ? "./js/probe.js" : drive ? (src ? "./js/drive.js" : "./js/game.min.js?v=8029656d37") : (src ? "./js/main.js" : "./js/lab.min.js?v=3053d957e1")).catch((e) => window.showErr && showErr("Load failed: " + (e.stack || e.message), true));
 </script>
 </body>
 </html>

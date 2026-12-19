@@ -3,16 +3,20 @@
  "made": "node tools/routecheck.mjs --manifest (from the files' drive / made / bake fields)",
  "routes": {
   "neonin": {
-   "51aaf55b": "neonin.json"
+   "51aaf55b": "neonin.json",
+   "08928e1b": "neoninj.json"
   },
   "neonmod": {
-   "51aaf55b": "neonmod.json"
+   "51aaf55b": "neonmod.json",
+   "08928e1b": "neonmodj.json"
   },
   "neonout": {
-   "51aaf55b": "neonout.json"
+   "51aaf55b": "neonout.json",
+   "08928e1b": "neonoutj.json"
   },
   "summit": {
-   "51aaf55b": "summit.json"
+   "51aaf55b": "summit.json",
+   "08928e1b": "summitj.json"
   }
  }
 }
