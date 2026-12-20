@@ -108,6 +108,12 @@ async function one(label, hash, i) {
   return { label, fps: med(rs.map((r) => r.fps)), frame: med(rs.map((r) => r.frame)), gpu: med(rs.map((r) => r.gpu)), draws: med(rs.map((r) => r.draws)), sc: med(rs.map((r) => r.sc)), scLo: Math.min(...rs.map((r) => r.sc)), scHi: Math.max(...rs.map((r) => r.sc)), gl: rs[0] && rs[0].gl, tier: rs[0] && rs[0].tier, errs, hidden: document.hidden };
 }
 const MODE = Q.get('mode') || '';
+// (20 Dec, docs/perf/BENCHTIER-20DEC.md) one run, one tier: the tier the first load of this page picked (or &qpin=low|medium|high,
+// given by the suite from its first step) is held for every later load with '-qpinlow' / '-qpinmed' / '-qpinhigh'
+// (js/quality.js: not a forced tier). Never with &q= (that forces every load already). window.__benchPin = the pin, for the suite.
+const PINTOK = { low: 'qpinlow', medium: 'qpinmed', high: 'qpinhigh' };
+let PIN = (Q.get('qpin') || '').toLowerCase().replace(/^med$/, 'medium'); if (!PINTOK[PIN]) PIN = ''; const PIN_GIVEN = !!PIN; window.__benchPin = PIN;
+const pinH = () => (PIN ? '-' + PINTOK[PIN] : ''), pinSee = (ident) => { const t = ident && ident.tier; if (!PIN && PINTOK[t]) PIN = t; window.__benchPin = PIN; };
 async function prof(spot, i, n) {
   g.src = 'about:blank'; await sleep(1500); g.src = './index.html?b=' + Date.now() + `#drive-atlas-${spot}-tod14-rosave-nodyn-stats-cpudbg`;
   msg.textContent = `Spot ${i + 1} of ${n}: loading…`;
@@ -533,12 +539,12 @@ if (MODE === 'route') (async () => {
   t0 = performance.now(); setInterval(() => { bar.style.width = Math.min(100, (performance.now() - t0) / 10 / (runs.length * PER)) + '%'; }, 500);
   for (let i = 0; i < runs.length && !fail; i++) { const [v, round] = runs[i];
     g.src = 'about:blank'; await sleep(1500);
-    g.src = './index.html?b=' + Date.now() + `#drive-atlas-tod${todN}${QT ? '-' + QT : ''}-rosave-stats-govon-serata-route${ROUTE}-rtwait${wait}-rtpasses${passes}${tail ? '-rttail' + tail : ''}${Q.get('solid') === '1' ? '-rtsolid' : ''}${XT ? '-' + XT : ''}${v ? '-' + v : ''}`;
+    g.src = './index.html?b=' + Date.now() + `#drive-atlas-tod${todN}${QT ? '-' + QT : pinH()}-rosave-stats-govon-serata-route${ROUTE}-rtwait${wait}-rtpasses${passes}${tail ? '-rttail' + tail : ''}${Q.get('solid') === '1' ? '-rtsolid' : ''}${XT ? '-' + XT : ''}${v ? '-' + v : ''}`;
     const lerr = [], hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
       w.addEventListener('error', (e) => lerr.length < 6 && lerr.push(`load ${i + 1} onerror: ` + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => lerr.length < 6 && lerr.push(`load ${i + 1} rejection: ` + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
     const hk = setInterval(hook, 50), tl = performance.now(); let res = null, hid = document.hidden; const vis = () => { if (document.hidden) hid = true; }; document.addEventListener('visibilitychange', vis); // (v4: a hide between two polls is counted too)
     for (;;) { hid = hid || document.hidden; let R = null; try { R = g.contentWindow.__route; } catch (e) { R = null; }
-      if (R && R.done) { res = JSON.parse(JSON.stringify({ txt: R.txt, runs: R.runs, rec: R.rec || null, ident: R.ident || null, tokens: R.tokens || null, proof: R.proof || null })); break; }
+      if (R && R.done) { res = JSON.parse(JSON.stringify({ txt: R.txt, runs: R.runs, rec: R.rec || null, ident: R.ident || null, tokens: R.tokens || null, proof: R.proof || null })); pinSee(res.ident); break; }
       msg.textContent = `${DRY ? 'DRY RUN · ' : ''}Load ${i + 1} of ${runs.length} (${name(v)}): ${R ? R.state : 'loading…'}`;
       if (performance.now() - tl > (DRY ? 3 : 1) * (240 + wait + passes * 240 + 3 * tail) * 1000) { /* (dry=1: three times the time, for the headless check's software rendering; 18 Dec) */ fail = `Load ${i + 1} did not finish in time (${R ? R.state : 'the game did not load'}).`; break; }
       await sleep(500); }
@@ -741,7 +747,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
     const cold = COLD ? await coldArm() : null;
     try { // (18 Dec) whatever happens in this load, its cold run is disarmed in the finally
     const t1 = performance.now();
-    g.src = (cold && cold.on ? './benchcold/index.html?benchcold=' + cold.id + '&' : './index.html?') + 'b=' + Date.now() + `#drive-atlas${todH}${qH}-startrec-srsecs${secs}-cruisenow${v ? '-' + v : ''}`;
+    g.src = (cold && cold.on ? './benchcold/index.html?benchcold=' + cold.id + '&' : './index.html?') + 'b=' + Date.now() + `#drive-atlas${todH}${qH || pinH()}-startrec-srsecs${secs}-cruisenow${v ? '-' + v : ''}`;
     const hook = () => { try { const w = g.contentWindow; if (!w || w.__bh || w.location.href === 'about:blank') return; w.__bh = 1;
       w.addEventListener('error', (e) => log.length < 4 && log.push('onerror: ' + String(e.message).slice(0, 200))); w.addEventListener('unhandledrejection', (e) => log.length < 4 && log.push('rejection: ' + String(e.reason && e.reason.message || e.reason).slice(0, 200))); } catch (e) {} };
     const hk = setInterval(hook, 50); let res = null, hid = document.hidden; const vis = () => { if (document.hidden) hid = true; }; document.addEventListener('visibilitychange', vis); // (v4: a hide between two polls is counted too)
@@ -759,7 +765,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
       }
     } finally { clearInterval(hk); document.removeEventListener('visibilitychange', vis); }
     let errs = []; try { errs = (g.contentWindow.__errs || []).slice(-3).map((e) => 'game: ' + String(e).slice(0, 200)); } catch (e) {}
-    const wall = (performance.now() - t1) / 1000;
+    const wall = (performance.now() - t1) / 1000; pinSee(res && res.ident);
     if (i === NWARM) perLoad = Math.max(secs + 8, Math.round(wall + 2)); // the estimate follows this machine's real load time (the first warm load)
     return { v, round: runs[i][1], res, wall, hidden: hid || document.hidden, notes: [...errs, ...log], errs: [...errs, ...log.filter((x) => /^(onerror|rejection)/.test(x))], ...runs[i][2], ...(COLD ? { cold: await coldEnd(cold, res) } : {}) };
     } finally { if (COLD) await coldOff(); }
@@ -1482,11 +1488,24 @@ const SUITEX = (() => {
     return same ? `${head} · tier ${seen[0].tier} · API ${seen[0].api} (from ${seen.length} of ${res.length} steps, the same in all)`
       : `${head} · tier / API MIXED across steps (${seen.map((s) => `step ${s.k + 1}: ${s.tier} ${s.api}`).join('; ')})`; };
   const heading = (k, n, st, r) => `=== STEP ${k + 1} of ${n}: ${st.title || st.link} · ${st.link} · ${r.status} · ${verdict(r)} · ${clock(r.secs || 0)}${r.hidden ? ' · TAB HIDDEN, not valid' : ''}${r.again ? ' · ran again after a reload' : ''}${st.run !== st.link.slice(11) ? ` (ran ${st.run})` : ''}`;
+  // (20 Dec) one suite, one tier: the pin the first step's page reports (window.__benchPin) is passed to every later step as
+  // &qpin=; a step that forces a tier keeps its own
+  const withPin = (run, pin) => (pin && /^(low|medium|high)$/.test(pin) && !/(^|&)q(pin)?=/.test(run) ? run + '&qpin=' + pin : run);
+  // what this browser has saved about graphics on this site (read only; kv = [[key, parsed value], ...]): the learned tier
+  // and who stored it (two agreeing sessions' frame times, or the crash guard), crash records, a load-in-progress flag
+  const gfx = (kv, now) => { const day = (t) => (t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no date'), L = [];
+    for (const [k, v] of kv || []) { if (v == null) continue; const who = k.split(':').slice(1).join(' ') || '?';
+      if (/^redline-quality-/.test(k)) L.push(`learned tier (${who}): ${v.tier}, ${v.votes || 0} vote${v.votes === 1 ? '' : 's'}${v.votes >= 2 ? '' : ' (not used yet: 2 needed)'}${v.from ? ', from ' + v.from : ''}, ${v.crash ? 'STORED BY THE CRASH GUARD' : 'stored by frame times'}, ${day(v.t)}`);
+      else if (/^redline-crash-/.test(k)) L.push(`crash record (${who}): ${v.n} unfinished load${v.n === 1 ? '' : 's'}, last on ${v.tier}, ${day(v.t)}`);
+      else if (/^redline-load-/.test(k)) L.push(`load-in-progress flag: ${v.tier}${v.lost ? ', device lost' : ''}, set ${v.t && now ? Math.round((now - v.t) / 60000) + ' min ago' : day(v.t)}`);
+      else if (k === 'gridless-tier') L.push(`Quality setting: ${v}`); }
+    return L.length ? L.join(' · ') : 'nothing saved'; };
   const progress = (i, n, m, title) => `Step ${i + 1} of ${n}, about ${m} min left${title ? ' · ' + title.split(':')[0] : ''}`;
-  return { estOf, dryOf, all, dropped, plan, fresh, resume, begin, record, runError, verdict, summary, got, heading, progress, mins, clock };
+  return { estOf, dryOf, all, dropped, plan, fresh, resume, begin, record, runError, verdict, summary, got, heading, progress, mins, clock, withPin, gfx };
 })();
 /*SUITEX-END*/
 SUITES.all = SUITEX.all(SUITES); // suite all: SUITES.all.push({ title, run }) adds a step
+SUITES.trickle = [SUITES.all[2]]; // 20 Dec (docs/perf/BENCHTIER-20DEC.md): step 3 of suite all alone (default vs -tricklestill on neonin, 5 matched pairs), the step the 19 Dec Chrome run voided by mixing tiers; the suite page adds the tier pin and the saved graphics state lines
 const est = SUITEX.estOf, dry = SUITEX.dryOf, mins = SUITEX.mins, clock = SUITEX.clock;
 document.title = 'Gridless test suite';
 $('bar').style.display = 'none';
@@ -1505,6 +1524,8 @@ let S = null; try { S = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } cat
 S = SUITEX.resume(S, id, Date.now(), Q.get('fresh') === '1');
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode: no resume */ } };
 const g = $('g'), smsg = $('smsg'), sbar = document.querySelector('#sprog i');
+const gfxNow = () => { try { const kv = []; for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (/^redline-(quality|crash|load)-/.test(key)) { let v = null; try { v = JSON.parse(localStorage.getItem(key)); } catch (e) { v = null; } kv.push([key, v]); } else if (key === 'gridless-tier') kv.push([key, localStorage.getItem(key)]); } return SUITEX.gfx(kv.sort((a, b) => (a[0] < b[0] ? -1 : 1)), Date.now()); } catch (e) { return 'not readable'; } };
+if (!S.gfx0) { S.gfx0 = gfxNow(); save(); }
 let cur = -1, curHidden = false, warned = false;
 // keep the screen on for the whole run (a display that switches off hides the tab and spoils the step); asked again
 // whenever the tab comes back, released at the end
@@ -1516,7 +1537,7 @@ document.addEventListener('visibilitychange', onVis);
 const left = (i, el) => steps.slice(i + 1).reduce((a, s) => a + s.est, 0) + Math.max(30, steps[i].est - el);
 async function runStep(i) {
   const st = steps[i], t1 = Date.now(), lim = (DRY && /mode=route/.test(st.run) ? 3 : 1) * Math.max(st.est * 2.5, st.est + (/mode=hitch/.test(st.run) ? 900 : 600)) * 1000; // (a dry route step: three times, as its loads' own limit; 18 Dec)
-  const url = (FAILSTEP === i + 1 ? './bench-no-such-page.html?' : location.pathname + '?') + st.run;
+  const url = (FAILSTEP === i + 1 ? './bench-no-such-page.html?' : location.pathname + '?') + SUITEX.withPin(st.run, S.pin || '');
   g.src = url; let last = '', status = '', text = '', seenP = -1;
   for (;;) {
     await sleep(1000);
@@ -1533,6 +1554,7 @@ async function runStep(i) {
       if (/mode=regress/.test(st.run)) { try { const P = g.contentWindow.__startPartial; if (P && P.text) { text = String(P.text); status += ` · partial result kept: ${P.n} of ${P.of} loads`; } } catch (e) { /* none */ } } // mode=regress: what was measured is kept
       break; }
   }
+  if (!S.pin) { try { const p = g.contentWindow.__benchPin; if (/^(low|medium|high)$/.test(p || '')) { S.pin = p; S.pinStep = i + 1; save(); } } catch (e) { /* no pin */ } } // (20 Dec) the first step's tier, held for the rest
   g.src = 'about:blank'; await sleep(2000);
   text = text.split('\n').filter((l) => l !== navigator.userAgent).join('\n').trim();
   return { link: st.link, run: st.run, status, secs: Math.round((Date.now() - t1) / 1000), text };
@@ -1551,6 +1573,8 @@ function suiteText(gpu, partial, cur) {
   const browser = /Edg\//.test(UA) ? 'Edge' : /Chrome\//.test(UA) ? 'Chrome' : /Firefox\//.test(UA) ? 'Firefox' : 'browser';
   return `GRIDLESS-SUITE ${SUITE} · ${partial ? `PARTIAL: ${S.res.length} of ${steps.length} steps done${cur ? ` and step ${cur.i + 1} ${cur.n} of ${cur.of} loads` : ''} (the run had not ended)` : steps.length + ' steps'} · took ${mins(took)} min (estimate at the start ${mins(TOTAL)} min) · build ${S.build || '?'} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${bad ? ` · ${bad} step(s) not valid` : ''}\n`
     + SUITEX.got(S.res, { browser, adapter: S.adapter || '?', gl: gpu }) + ' · tier forced: ' + (steps.some((s) => /(^|&)q=/.test(s.run)) ? 'yes, see the steps' : 'no') + '\n'
+    + `tier pin: ${S.pin ? `${S.pin} (the tier the first load of step ${S.pinStep} picked, held for every later load of the run)` : 'none yet'}\n`
+    + `saved graphics state at the start: ${S.gfx0 || '?'}\n` + (partial ? '' : `saved graphics state at the end: ${gfxNow()}\n`)
     + (DRY ? 'DRY RUN, not a measurement (settle 1 s, one round, one 5 s hitch leg)\n' : '')
     + `screen ${screen.width}x${screen.height} @${devicePixelRatio} · window ${innerWidth}x${innerHeight}${S.res.some((r) => r.again) ? ' · the page reloaded during the run: finished steps were kept, the step that was running started over' : ''}\n`
     + (SUITE === 'all' ? 'not in this suite: ' + SUITEX.dropped.map((d) => `${d.what} (${d.why})`).join('; ') + '\n' : '')
