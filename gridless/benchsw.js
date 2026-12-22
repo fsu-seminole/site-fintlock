@@ -1,5 +1,5 @@
-// Service worker of tools/bench.html?...&cold=1 (16 Dec; isolated 18 Dec, docs/review/V3-FIXB-18DEC.md; own folder v4, 18 Dec,
-// docs/review/V4-BENCH-18DEC.md). It holds no game code and caches nothing.
+// Service worker of tools/bench.html?...&cold=1 (16 Dec; isolated 18 Dec, docs/archive/review/V3-FIXB-18DEC.md; own folder v4, 18 Dec,
+// docs/archive/review/V4-BENCH-18DEC.md). It holds no game code and caches nothing.
 // ISOLATION (v4). tools/site.sh publishes a bench-only copy of the game under '<site folder>/benchcold/' (the same page,
 // the minified bundles, the minified worker, data and routes) and this file in it; the bench registers it with scope
 // '<folder>/benchcold/'. Players never open that folder, so the game as anyone plays it is never under this worker. Worker
@@ -12,7 +12,7 @@
 // bench leaves nothing on: a lapsed run relays nothing. Only its owner can pick it up again with the same id (a page
 // that was frozen for more than 20 s; counted in 'lapses', which the bench reports); any other arm replaces it. (Whole bench
 // sessions are kept apart by the bench page's Web Lock; this is the second line.)
-// A LAPSE WITH ITS PAGE ALIVE (v6, 19 Dec, docs/review/V6-BENCH-19DEC.md G). The bench renews from its own timer, which runs on
+// A LAPSE WITH ITS PAGE ALIVE (v6, 19 Dec, docs/archive/review/V6-BENCH-19DEC.md G). The bench renews from its own timer, which runs on
 // the same main thread as the game frame, so one game task longer than ~15 s (software rendering) lapsed the arm with the page
 // alive and the requests in the gap (the game's workers, the frame as it woke) went their normal way, not cold. Now a GET of a
 // client enrolled in a lapsed run (not replaced, not ended) asks whether the run's page still exists (clients.get): if it does,

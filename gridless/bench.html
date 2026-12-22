@@ -67,7 +67,7 @@ window.__benchLast = (() => {
     if (r && r.style.display && r.style.display !== 'none' && ta && ta.value) { clearInterval(iv); store({ suite: 'bench.html' + location.search, build: '?', done: true, n: 1, of: 1, text: ta.value }); reshow(r); } }, 2000); }
   return { store, read, label, reshow, isTop, only: ONLY };
 })();
-// One bench session at a time in this browser (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md): two bench tabs would measure
+// One bench session at a time in this browser (v4, 18 Dec, docs/archive/review/V4-BENCH-18DEC.md): two bench tabs would measure
 // each other. The page the owner opened (a suite, or a single test opened as its own page) holds the Web Lock
 // 'gridless-bench-session' from before its first load until its result shows; a second one waits ("queued") and starts
 // when the first ends (or its tab is closed: the browser drops the lock). A step page inside a suite's frame does not ask
@@ -268,11 +268,11 @@ const SRX = (() => {
   const twWhy = (s) => { const t = s.active.treeworker; if (!t && s.active.forest === false) return '~the tree worker had not reported when the record ended (the forest step did not end inside it)'; // (v5: a record cut before the worker's report cannot tell)
     return !t || !t.on ? 'the game did not start the tree worker' : t.failed ? 'the worker failed: ' + t.failed : ''; };
   const READ = {
-    srattr: (s) => (s.attr ? '' : 'the record carries no attribution'), // (18 Dec, docs/perf/HITCH-18DEC.md: the gap attribution is in the record itself)
+    srattr: (s) => (s.attr ? '' : 'the record carries no attribution'), // (18 Dec, docs/archive/perf/HITCH-18DEC.md: the gap attribution is in the record itself)
     // (16 Dec, plan 2) a tree-worker load counts only if the variants AND the placement came from the worker (v 3 records say; an older record: anything used)
     treeworker: (s) => { const w = twWhy(s); if (w) return w; const t = s.active.treeworker; if (t.both === undefined) return t.used ? '' : s.active.forest === false ? '~the forest was not built before the record ended' : 'the forest used nothing from the worker';
       return t.both ? '' : (s.active.forest === false && !t.failed && !t.gameReason ? '~' : '') + 'not a full worker load (' + (t.reason || 'used: ' + (t.used || 'nothing')) + ')'; }, // (v5: a record that ended before the forest cannot show the placement: '~', not INVALID, unless the worker failed or the game reported a fallback)
-    // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md C) '-twbake' implies '-treeworker': a full worker load (variants AND placement, no fallback) and the early bake
+    // (v5, 19 Dec, docs/archive/review/V5-BENCH-19DEC.md C) '-twbake' implies '-treeworker': a full worker load (variants AND placement, no fallback) and the early bake
     twbake: (s) => { const w = READ.treeworker(s); if (w && w[0] !== '~') return w; if (!s.active.treeworker) return w; return s.active.treeworker.earlyBakeMs == null ? 'the atlas was not baked behind the loading screen' : w; },
     // (v5 C) '-treepipes' (implies '-twbake', so '-treeworker'): its stand-ins must be seen drawn by the renderer (js/look.js counts
     // onAfterRender), and all of it before the forest's first draw; a proof without these counts cannot be told from this record
@@ -280,7 +280,7 @@ const SRX = (() => {
       if (!P) return '~no treepipes proof in the record (the stand-ins had not been drawn when it ended, or a build without them)';
       if (!R || typeof R !== 'object') return '~no stand-in render counts (a record from before 19 Dec): not known whether the renderer drew them';
       if (!(R.drawn > 0) || !(R.calls > 0)) return `conflicting evidence: the proof says active but the renderer drew ${R.drawn == null ? '?' : R.drawn} of ${R.objects == null ? '?' : R.objects} stand-ins (${R.calls == null ? '?' : R.calls} draws)`;
-      // (v6, docs/review/V6-BENCH-19DEC.md C) a WebGPU experiment: the record's own renderer API (and the forest proof's) must be
+      // (v6, docs/archive/review/V6-BENCH-19DEC.md C) a WebGPU experiment: the record's own renderer API (and the forest proof's) must be
       // WebGPU, not the mere presence of GPUDevice; finite, ordered stand-in times; the forest's first RENDER as js/look.js records
       // it (onAfterRender on the forest's meshes), not the first frame that saw the group attached
       const F = d.forestFirstDraw, api = [s.I && s.I.api, s.ident && s.ident.api, F && F.api].filter(Boolean);
@@ -303,7 +303,7 @@ const SRX = (() => {
     // (v5 F) '-buildorderold' (the solid gate off, the old build order; a controlled diagnostic only): read back from the gate's own stats
     buildorderold: (s) => (!s.gate ? '~the record has no solid-gate stats' : s.gate.on === false ? '' : 'the solid gate was on (held ' + s.gate.heldFrames + ' frames)'),
     ss4budget: (s) => (s.ss4 ? '' : 'no budget counts'), startslice4: (s) => (s.ss4 ? '' : 'no budget counts'), cardhull: (s) => (s.cardhull ? '' : 'no cardhull stats'), cardhull1: (s) => (s.cardhull ? '' : 'no cardhull stats') };
-  // (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) the activity proof registry: a switch's own code sets window.__proof[token] =
+  // (v4, 18 Dec, docs/archive/review/V4-BENCH-18DEC.md) the activity proof registry: a switch's own code sets window.__proof[token] =
   // { active: true | false, detail: 'what it did' } once it has (or has not) acted; js/startrec.js and js/routerec.js copy the
   // registry into their records (s.active.proof). A token is ACTIVE when its proof (or its read-back above) says so, INVALID when
   // either says it did not act, NOT VERIFIED when neither exists. Only ACTIVE arms (and the game as it is) get a verdict.
@@ -325,14 +325,14 @@ const SRX = (() => {
       for (const dep of IMPLIES[tk] || []) { if (v.split('-').includes(dep)) continue; const w = READ[dep](s); if (w && w[0] !== '~') bad.push(`${tk}: implies -${dep}, which did not hold (${w})`); else if (w) un.push(`${tk}: implies -${dep}: ${w.slice(1)}`); } }
     return bad.length ? { st: 'INVALID', t: 'INVALID, switch not active (' + bad.join('; ') + ')' } : un.length ? { st: 'NOT VERIFIED', t: `NOT VERIFIED, read by the game but not proven active (${un.join('; ')})` } : { st: 'ACTIVE', t: 'ACTIVE (' + v.split('-').map((tk) => { const pr = proofOf(s, tk); return pr ? tk + ': ' + (flat(pr.detail, 160) || 'proof active') : tk + ': read back'; }).join('; ') + ')' }; };
   const verified = (st) => st === 'ACTIVE' || st === 'baseline';
-  // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md A) the identity of every measured load (js/startrec.js identOf: build, the world's
+  // (v5, 19 Dec, docs/archive/review/V5-BENCH-19DEC.md A) the identity of every measured load (js/startrec.js identOf: build, the world's
   // bake key, route and recording (file and content hash), car, graphics API, tier). Loads compared in one experiment must agree in
   // all of it; a load without it is not valid. identCheck marks each record (r.identWhy, read by loadState) and returns its lines.
   // o.xworld: an explicit cross-world diagnostic: the world and the recording may differ BETWEEN arms (each arm must agree in
   // itself), the rest must match; it is labelled and never gets a verdict.
   const IDF = ['build', 'world', 'route', 'recording', 'car', 'api', 'tier'], IDNEED = ['build', 'world', 'car', 'api', 'tier'];
   const idv = (I, k) => (k === 'recording' ? (I.recording ? I.recording.file + '#' + (I.recording.hash || '?') : 'none') : I[k] == null ? null : String(I[k]));
-  // (v6, docs/review/V6-BENCH-19DEC.md A) agreement is not presence: in route mode (o.route = the route asked for) the route, the
+  // (v6, docs/archive/review/V6-BENCH-19DEC.md A) agreement is not presence: in route mode (o.route = the route asked for) the route, the
   // recording file and its content hash must be there in every load, and the route must be the one asked for; a start-only
   // record has route 'none' and no recording, which is right for it
   const idMissing = (I, o = {}) => (!I || typeof I !== 'object' ? ['all'] : IDNEED.filter((k) => !I[k]).concat((o.route || (I.route && I.route !== 'none')) && !(I.recording && I.recording.file && I.recording.hash) ? ['recording'] : [], o.route && (!I.route || I.route === 'none') ? ['route'] : []));
@@ -375,7 +375,7 @@ const SRX = (() => {
   // the v3 lines of one load (after its v1 / v2 lines)
   function loadLines(r, s) {
     const L = [], c = s.tc || {}, P = c.primary, st = c.stable, sp = c.splashSrc, ch = s.chain, LS = loadState(r);
-    if (s.attr) { for (const g of s.attr.gaps) L.push('  gap ' + g); for (const t of s.attr.tasks) L.push('  task ' + t); if (!s.attr.wrapped) L.push('  srattr: no WebGPU device (WebGL2): GPU call counts and queue times not measured'); } // '-srattr' (js/startrec.js, docs/perf/HITCH-18DEC.md): the worst gaps attributed, the load steps inside the longest tasks
+    if (s.attr) { for (const g of s.attr.gaps) L.push('  gap ' + g); for (const t of s.attr.tasks) L.push('  task ' + t); if (!s.attr.wrapped) L.push('  srattr: no WebGPU device (WebGL2): GPU call counts and queue times not measured'); } // '-srattr' (js/startrec.js, docs/archive/perf/HITCH-18DEC.md): the worst gaps attributed, the load steps inside the longest tasks
     if (P) L.push(`  v3 PRIMARY navigation to responsive: ${P.s != null ? fx(P.s) + ' s' : 'NR (' + (c.why || '?') + ')'}${P.s != null ? ' · the next 10 s: ' + (!st || !st.cov ? 'not recorded' : st.held === true ? `held (${st.fps} fps, ${st.comp} % of slots, longest gap ${st.gap} ms)` : st.held === false ? `BROKE (${st.why}${st.breakAt ? `; first gap over 100 ms: ${st.breakAt.ms} ms at ${fx(st.breakAt.nav)} s` : ''}; ${st.n100} gaps over 100 ms)` : `clean so far, not decided (${st.why}: ${st.fps} fps, longest gap ${st.gap} ms)`) : ''} · load: ${LS.st === 'fail' ? 'FAILED (' + LS.why.join(', ') + ')' : LS.st}${(s.flags || []).length ? ' · flags: ' + s.flags.join(', ') : ''}`);
     if (s.gate) L.push(`  solid-world gate (car held after the splash until the static solids exist): held ${s.gate.heldFrames} frames, released at frame ${s.gate.releasedFrame == null || s.gate.releasedFrame < 0 ? 'NOT RELEASED' : s.gate.releasedFrame}${s.gate.waited != null ? ', waited (frames) ' + (typeof s.gate.waited === 'object' ? (Object.entries(s.gate.waited).map(([k, v]) => k + ' ' + v).join(', ') || 'nothing') : s.gate.waited) : ''}${s.gate.letGo ? ' · LET GO BY ITS CAP (' + s.gate.letGo + '): load not valid' : ''} · time to control above counts from navigation and includes the hold`);
     if (s.ctl5) { const k = s.ctl5, t = (x) => (x == null ? null : fx(x) + ' s'); // (v5 E) the five control times, each its own
@@ -393,11 +393,11 @@ const SRX = (() => {
     if (s.active && s.active.proof) for (const [tk, P] of Object.entries(s.active.proof).slice(0, 12)) if (P) L.push(`  proof ${tk}: ${P.active ? 'active' : 'NOT active'}${P.cut ? ` · TRUNCATED copy (${P.cut.n} part${P.cut.n === 1 ? '' : 's'} cut, kept to depth ${P.cut.depth}): a field missing below may have been cut, not absent` : ''}${P.detail ? ' · ' + flat(P.detail) : ''}`); // (v5 D) each proof with its fields; (v6 D) a cut copy says so
     if (r.cold) L.push(...coldLines(r, s));
     return L; }
-  // (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md G) a cold load is VERIFIED only when every file the service worker relayed with a
+  // (v5, 19 Dec, docs/archive/review/V5-BENCH-19DEC.md G) a cold load is VERIFIED only when every file the service worker relayed with a
   // reply shows a real transfer in its own Resource Timing (transferSize > 0). A file with no size (no timing entry, a
   // cross-origin reply without Timing-Allow-Origin) or 0 (answered from a cache) leaves the load UNVERIFIED: one of two cold
-  // loads in the headless check got the game bundle without a server request, unexplained (docs/review/V5-BENCH-19DEC.md G)
-  // (v6, docs/review/V6-BENCH-19DEC.md G) server evidence: the game bundle the load ran (ident.build; js/game.min.js, or any js/
+  // loads in the headless check got the game bundle without a server request, unexplained (docs/archive/review/V5-BENCH-19DEC.md G)
+  // (v6, docs/archive/review/V6-BENCH-19DEC.md G) server evidence: the game bundle the load ran (ident.build; js/game.min.js, or any js/
   // script when the sources ran) must be in the worker's relay log with a transfer; a relay log without it proves nothing about
   // the game code. And a fresh page per cold sample: a later cold load in the page that ran the first (c.page 'frame', c.nth > 1)
   // takes cacheable scripts from the browser's memory cache without a request, so it is UNVERIFIED by rule
@@ -406,7 +406,7 @@ const SRX = (() => {
     return { n: rel.length, un: rel.filter((x) => !(x[6] > 0)), gone: c.gone || [], want, bundle: rel.some((x) => x[6] > 0 && (want === 'js/' ? /^js\/[^/]+\.js$/.test(key(x)) : key(x) === want)), samePage: c.page === 'frame' && c.nth > 1 }; };
   // (v5 G, found 19 Dec) the cause of the 1-of-2 count: a later cold load in the same bench page gets a cacheable module script
   // (the game bundle) from the browser's in-page memory cache, with no request at all: neither the service worker nor the
-  // server sees it (headless Chromium, docs/review/V5-BENCH-19DEC.md G). The scripts the first cold load of the page relayed
+  // server sees it (headless Chromium, docs/archive/review/V5-BENCH-19DEC.md G). The scripts the first cold load of the page relayed
   // ('script' requests under js/) that a later cold load did not relay are listed; any = that load is UNVERIFIED
   const coldGone = (first, log) => { const key = (x) => String(x[0]).split('?')[0], has = new Set((log || []).map(key)); return [...new Set((first || []).filter((x) => x[4] === 'script' && /^js\//.test(key(x)) && x[1] >= 200 && x[1] < 400).map(key))].filter((k) => !has.has(k)); };
   // cold=1: what the load fetched. r.cold: { on, ok, why, sw: [[url, status, bytes, type, dest, wallMs]] (the service worker's relay log), notCold: [...] }
@@ -474,7 +474,7 @@ const SRX = (() => {
         : `no clear difference (B earlier in ${neg}, later in ${pos} of ${n}; a win needs every pair the same way and a median of 0.5 s or more)`;
       L.push(`pair verdict (navigation to responsive): ${head} · spread of the deltas ${fin(noise) ? noise.toFixed(2) + ' s' : '?'}`); }
     { // (v5 F) the gate comparison: the five things a start-up hold changes, per arm (medians; NR / never counted). v6 (19 Dec,
-      // docs/review/V6-BENCH-19DEC.md F): from the VALID pairs only (as every decision here), and the motion figure is the game's
+      // docs/archive/review/V6-BENCH-19DEC.md F): from the VALID pairs only (as every decision here), and the motion figure is the game's
       // control clock's first changed pose submitted for drawing (ctl5.pose); a build without that clock shows the legacy figure,
       // the first moved physics position (tc.resp), named as such. Neither is when a frame reached the screen.
       const RS = (k) => V.map((p) => (k === 'A' ? p.ra : p.rb)), clk = (s) => !!(s.ctl5 && s.ctl5.src === 'window.__ctl');
@@ -513,23 +513,23 @@ const SRX = (() => {
 // bench.html?mode=hitch[&legs=ridgeway,ashby,city,coast][&secs=48][&wait=15] : the micro-stutter finder (js/hitch.js).
 // One load at tod14 with nodyn; once the world is built AutoCruise drives each leg (a jump to the spawn, 6 s settle, then
 // secs of driving) and the game writes one text: frame pacing per leg, hitches by tag, the worst 25 with their causes.
-/*ROUTE-BEGIN (18 Dec, docs/perf/HIGHWAY-18DEC.md; js/routerec.js). Everything of mode=route is between these two marks. */
+/*ROUTE-BEGIN (18 Dec, docs/archive/perf/HIGHWAY-18DEC.md; js/routerec.js). Everything of mode=route is between these two marks. */
 // bench.html?mode=route[&route=neonin][&t=<tokens>,<tokens>][&pairs=1][&passes=2][&tod=14][&q=low][&wait=12][&overhead=1][&solid=1][&x=<tokens>][&dry=1]
-// (18 Dec, docs/perf/HITCH-18DEC.md) &x=: tokens added to every load, the default arm included (e.g. x=rtattr: the frame log's
+// (18 Dec, docs/archive/perf/HITCH-18DEC.md) &x=: tokens added to every load, the default arm included (e.g. x=rtattr: the frame log's
 // cause attribution); with &t= the end adds the matched pairs (each variant against the default load of the same round).
 // A recorded manual drive replayed through the car's inputs (Serata, stock, chase camera, AutoCruise off, read-only save,
 // governor and pacer live as in play). Each load: 'wait' s after the world is built, then 'passes' passes of the route
 // (pass 1 = first exposure, pass 2 = repeat); the game's own report (rows by road distance) is copied per load. With
 // &t= each variant is loaded beside the game as it is, 'pairs' times, order A B, B A, B A, A B; the end compares the
 // same road-distance rows. &overhead=1: the frame log on against off ('-rtnolog'), the recorder's own cost.
-// (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) four measures, each labelled and compared on its own: FIRST exposure (pass 1:
+// (v4, 18 Dec, docs/archive/review/V4-BENCH-18DEC.md) four measures, each labelled and compared on its own: FIRST exposure (pass 1:
 // the road seen for the first time in this load), REPEAT (pass 2), SUSTAINED (the last pass when passes >= 3) and, with
 // &tail=N, DEFERRED: N s with the car standing after the last pass (the work the drive left behind, '-rttailN').
 if (MODE === 'route') (async () => {
   const clean = (t) => String(t || '').replace(/[^a-z0-9-]/gi, '').replace(/^-+|-+$/g, ''), num = (k, d, lo, hi) => Math.max(lo, Math.min(hi, +(Q.get(k) || d) || d)), DRY = Q.get('dry') === '1';
   const ROUTE = clean(Q.get('route') || 'neonin').replace(/-/g, ''), OVER = Q.get('overhead') === '1', passes = DRY ? 1 : num('passes', 2, 1, 4), wait = DRY ? 1 : num('wait', 12, 0, 120), pairs = DRY ? 1 : num('pairs', 1, 1, 8);
   const QT = { low: 'qlow', med: 'qmed', medium: 'qmed', high: 'qhigh' }[(Q.get('q') || '').toLowerCase()] || '', todN = Math.max(0, Math.min(23, Math.floor(+(Q.get('tod') || 14)) || 0));
-  const XWORLD = Q.get('xworld') === '1'; // (v5, docs/review/V5-BENCH-19DEC.md A) an explicit cross-world diagnostic: arms on different worlds shown side by side, no verdict
+  const XWORLD = Q.get('xworld') === '1'; // (v5, docs/archive/review/V5-BENCH-19DEC.md A) an explicit cross-world diagnostic: arms on different worlds shown side by side, no verdict
   const XT = clean(Q.get('x') || ''), tail = DRY ? (Q.get('tail') ? 5 : 0) : num('tail', 0, 0, 120), NREC = passes + (tail ? 1 : 0); // (v4) the deferred window is record passes + 1
   const kindN = (n) => (n > passes ? 'DEFERRED' : n === 1 ? 'FIRST exposure' : n === 2 ? 'REPEAT' : 'SUSTAINED'), labN = (n) => (n > passes ? `deferred window (standing ${tail} s after the last pass)` : `pass ${n} (${kindN(n)})`);
   const RLEN = { neonin: 42, neonmod: 79, neonout: 42, summit: 66 }[ROUTE] || 75; // (v4) the route's own driving seconds (tools/routes), for the estimate
@@ -552,7 +552,7 @@ if (MODE === 'route') (async () => {
     out.push({ v, round, res, hid, errs: [...lerr, ...errs] });
   }
   g.src = 'about:blank'; document.getElementById('bar').style.display = 'none';
-  // (v4, 18 Dec, docs/review/V4-BENCH-18DEC.md) what may enter a comparison. A pass is valid when its load has a result, no
+  // (v4, 18 Dec, docs/archive/review/V4-BENCH-18DEC.md) what may enter a comparison. A pass is valid when its load has a result, no
   // page error, was never hidden (here or in the game), replayed the recording made on this world's bake, and the pass itself
   // is complete and not rejected (js/routerec.js 'valid'). A variant's switch must be proven ACTIVE (SRX.act: window.__proof
   // or a read-back) in a load for that load to count. Anything else is printed and counted, never compared; a run with any
@@ -579,7 +579,7 @@ if (MODE === 'route') (async () => {
   // the same road-distance rows side by side: per variant the median over its valid loads (switch proven)
   const medOf = (a) => { a = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : NaN; };
   const good = (r, pn) => { const P = r.res ? r.res.runs.find((x) => x.n === pn) : null; return P && !passBad(r, P).length && SRX.verified(sw(r).st) ? P : null; };
-  // (v5, docs/review/V5-BENCH-19DEC.md B) the same road-distance rows, each variant against the default load of the same round:
+  // (v5, docs/archive/review/V5-BENCH-19DEC.md B) the same road-distance rows, each variant against the default load of the same round:
   // every row is read from the valid pairs (both passes valid, the switch proven) that have that row in BOTH loads, so the two
   // columns always come from the same pairs; a row no valid pair has in both is printed as such, never compared
   if (vars.length > 1 && !OVER) for (let pn = 1; pn <= passes; pn++) for (const v of vars.slice(1)) {
@@ -697,14 +697,14 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   // at the end). No unique query is added to any address the game asks for: the game builds its own (?v= keys inside the
   // bundle, import map, worker and pack addresses), and a relay past the cache leaves them as they are. Checked per load
   // from the page's Resource Timing (transferSize > 0) and the worker's own log.
-  // Isolated 18 Dec (docs/review/V3-FIXB-18DEC.md); own folder since v4 (docs/review/V4-BENCH-18DEC.md): the worker's scope
+  // Isolated 18 Dec (docs/archive/review/V3-FIXB-18DEC.md); own folder since v4 (docs/archive/review/V4-BENCH-18DEC.md): the worker's scope
   // is COLD_SCOPE, a bench-only copy of the game (tools/site.sh), so a player page is never under it while the game's worker
   // scripts and what the workers fetch are; each load has its own run id, the frame enrols by loading
   // benchcold/index.html?benchcold=<id>, the worker relays
   // enrolled clients only, refuses a second run and is disarmed in the load's finally (and expires 20 s after the last renewal)
   const COLD_SCOPE = './benchcold/', coldScope = (r) => /\/benchcold\/$/.test(r.scope), isBenchSW = (r) => { const w = r.active || r.waiting || r.installing; return !!w && /benchsw\.js/.test(w.scriptURL); };
   const COLDS = { reg: null, err: '', n: 0, iv: 0, nth: 0 };
-  // (v6, docs/review/V6-BENCH-19DEC.md G) a fresh cache identity per cold sample: a later cold load in the same bench page took
+  // (v6, docs/archive/review/V6-BENCH-19DEC.md G) a fresh cache identity per cold sample: a later cold load in the same bench page took
   // cacheable module scripts (the game bundle) from the browser's memory cache without any request. Headless Chromium, one
   // cacheable module, three cold loads each (scratch experiment, 19 Dec): the same frame, a new frame element, the bench page
   // reloaded: the server saw the module once; a new top-level page or a popup per load: every time; and the same frame with
@@ -780,7 +780,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
   const f1 = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1) : '?'), av = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
   const winSec = (s, a, b) => { const R = { n: 0, l: 0, o: 0, w: 0 }; if (a == null || !s.sec) return R; for (let k = Math.floor(a); k <= Math.floor(b) && k < s.sec.length; k++) { const e = s.sec[k]; R.n += e[0]; R.l += e[1]; R.o += e[2]; R.w = Math.max(R.w, e[3]); } return R; }; // per-second rows from the splash (js/startrec.js 'sec')
   const L = [], ok = out.filter((r) => r.res), r0 = (ok[0] || {}).res || {}, I = r0.I || {};
-  // v2 (15 Dec, docs/perf/TIMECTL-15DEC.md; plan A "measure time to control"): every v1 line is printed as before; new per
+  // v2 (15 Dec, docs/archive/perf/TIMECTL-15DEC.md; plan A "measure time to control"): every v1 line is printed as before; new per
   // load: 'time to control', 'windows', 'long tasks after the splash', 'sub-steps', 'switch'; new at the end: 'summary 4',
   // 'summary 5', 'switches' and 'verdict v2' (the five windows and time to responsive, not the first-10-second frame count)
   const fs = (x, d = 2) => (x == null || !Number.isFinite(+x) ? '?' : (+x).toFixed(d)), fin = (a) => a.filter(Number.isFinite);
@@ -847,7 +847,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
         const A2 = (X, k) => av(X.map((x) => x[k])), S2 = (X, k) => (X.length > 1 ? Math.max(...X.map((x) => x[k])) - Math.min(...X.map((x) => x[k])) : 0);
         const nzF = Math.max(10, S2(D, 'n'), S2(V, 'n')), nzL = Math.max(3, S2(D, 'l'), S2(V, 'l')), dF = A2(V, 'n') - A2(D, 'n'), dL = A2(V, 'l') - A2(D, 'l');
         L.push(`verdict ${a}-${b} s ${w.v} vs default [${TG}]: frames ${dF > nzF ? 'MORE' : dF < -nzF ? 'FEWER' : 'same'} (${f1(A2(D, 'n'))} -> ${f1(A2(V, 'n'))}, noise ±${f1(nzF)}) · late ${dL < -nzL ? 'FEWER' : dL > nzL ? 'MORE' : 'same'} (${f1(A2(D, 'l'))} -> ${f1(A2(V, 'l'))}, noise ±${f1(nzL)}) · ${dF >= -nzF && dL <= nzL ? 'at least as good as the default' : 'worse than the default'}`); } } }
-  // (11 Dec, suite=start6; docs/perf/STARTSLICE4-11DEC.md) seconds 5-10 on their own, from the per-second rows: the window round 3 lost
+  // (11 Dec, suite=start6; docs/archive/perf/STARTSLICE4-11DEC.md) seconds 5-10 on their own, from the per-second rows: the window round 3 lost
   const w510 = (st) => { const R = { n: 0, l: 0, o: 0, p: 0, c: 0, m: [] }; if (!st.sec || st.sec.length < 10) return null; for (let k = 5; k < 10; k++) { const e = st.sec[k]; R.n += e[0]; R.l += e[1]; R.o += e[2]; if (e.length > 5) { R.p += e[4]; R.c += e[6]; R.m.push(e[5]); } } R.med = R.m.length ? R.m.slice().sort((a, b) => a - b)[R.m.length >> 1] : NaN; return R; };
   L.push('summary 3: variant: seconds 5-10 from the splash: frames, late, >25 ms, new pipelines, median of the per-second median frame ms, frame CPU ms summed (per load)');
   const W510 = {}; for (const w of rows) { const rs = SRX.armUse(w.v, out).use.map((r) => w510(r.res)).filter(Boolean); W510[w.v] = rs; const m = (k) => f1(av(rs.map((x) => x[k])));
@@ -885,7 +885,7 @@ if (MODE === 'start' || MODE === 'pair') (async () => {
       return { v, rs, st: badA ? 'INVALID' : mixA ? 'MIXED' : A.length ? A[0].st : '?', why: mixA ? 'MIXED SWITCH STATUS (' + [...new Set(A.map((a) => a.st))].map((k) => `${k} in ${A.filter((a) => a.st === k).length}`).join(', ') + ` of ${A.length} loads)` : (badA || A[0] || { t: 'no valid load' }).t, splash: rs.map((s) => s.tc.splash), ctl: sp('toCtl'), resp: sp('toResp'), rdy, rdyLB: rdy.map((x) => (Number.isFinite(x) ? x : secs)), nr: rdy.filter((x) => !Number.isFinite(x)).length,
         win: W5.map((_, k) => rs.map((s) => s.win && s.win[k] && s.win[k].cov ? s.win[k] : null).filter(Boolean)) }; });
     const ls = (a, d = 2) => a.map((x) => (Number.isFinite(x) ? x.toFixed(d) : 'NR')).join('/');
-    L.push('time to control, v2 (docs/perf/TIMECTL-15DEC.md). Responsive = the start of the first 2 s of driving with no frame gap over 100 ms, at least 30 fps drawn and at least 90 % of the pacer\'s slots drawn. NR = not reached in the record. CPU submission against GPU completion: per frame only as the median CPU ms and GPU ms in each load\'s windows line (GPU ms on WebGPU only); when a frame reached the glass is not measured (a page cannot read it).');
+    L.push('time to control, v2 (docs/archive/perf/TIMECTL-15DEC.md). Responsive = the start of the first 2 s of driving with no frame gap over 100 ms, at least 30 fps drawn and at least 90 % of the pacer\'s slots drawn. NR = not reached in the record. CPU submission against GPU completion: per frame only as the median CPU ms and GPU ms in each load\'s windows line (GPU ms on WebGPU only); when a frame reached the glass is not measured (a page cannot read it).');
     L.push('summary 4 (mean of the loads; per load in brackets): variant [switch]: splash gone, s from navigation | s from the splash to: first control · first rendered response · responsive | responsive, s from navigation');
     for (const w of V2) L.push(`${name(w.v)} [${w.st}]: ${fs(av(w.splash))} (${ls(w.splash)}) | ${fs(av(fin(w.ctl)))} (${ls(w.ctl)}) · ${fs(av(fin(w.resp)))} (${ls(w.resp)}) · ${w.nr ? (w.nr === w.rdy.length ? 'NR' : fs(av(fin(w.rdy))) + ' where reached') : fs(av(w.rdy))} (${ls(w.rdy, 1)})${w.nr ? ` NOT REACHED in ${w.nr} of ${w.rdy.length} loads` : ''} | ${w.nr === w.rdy.length ? 'NR' : fs(av(w.rs.map((s) => (s.tc.toResponsive ? s.tc.toResponsive.nav : NaN)).filter(Number.isFinite)))}`);
     L.push('summary 5 (mean of the loads; longest gap = the worst load\'s): variant: per window: frames · fps · % of pacer slots drawn · longest gap ms · ms beyond 50 · gaps >50 ms');
@@ -1000,7 +1000,7 @@ if (MODE === 'cpu') (async () => {
 // with lit pixels on both sides of them within 2 px: the black dots as the eye sees them, in every variant), lit pixels and
 // their mean brightness, per side (left = the car's left); the most over the 6 frames. Magenta in the whole frame too.
 // Reading: magenta > 0 with '-nandbg' and 0 with '-nandbg-lensflat' = the dots are NaN from the normal map in the lens (cause 1
-// in docs/cars/sysreview/R1-LAMPS.md 2G); magenta 0 in both but holes in all = not NaN (edges or the lens itself).
+// in docs/archive/cars/sysreview/R1-LAMPS.md 2G); magenta 0 in both but holes in all = not NaN (edges or the lens itself).
 if (MODE === 'lamps') (async () => {
   const vars = (Q.get('t') != null ? Q.get('t') : ',nandbg,nandbg-lensflat').split(',').map((t) => t.replace(/[^a-z0-9-]/gi, '')), settle = Math.max(0, Math.min(300, +(Q.get('settle') || 20) || 0));
   const car = (Q.get('car') || 'serata').replace(/[^a-z0-9]/gi, ''), parts = []; let fail = '', head = '', nRead = 0;
@@ -1063,7 +1063,7 @@ if (MODE === 'lamps') (async () => {
   window.__lampsDone = txt;
 })(); else
 // bench.html?mode=regress[&t=all7,a,b-c][&places=neon,pinewood,fest,neon@22:1][&rounds=2][&settle=35][&park=10][&drive=20][&car=serata][&carleg=0|1][&warm=0][&dry=1]
-// (suite=regress; docs/perf/REGRESS-10DEC.md): owner, 10 Dec: "the game doesn't seem like it runs as well since that last update".
+// (suite=regress; docs/archive/perf/REGRESS-10DEC.md): owner, 10 Dec: "the game doesn't seem like it runs as well since that last update".
 // Steady play, not the start: per place the game as it is against each variant in t, A B B A (round 2 runs the variants in reverse,
 // so a drift as the machine warms cancels), read-only save, pinned hour, nodyn (fixed render scale, as every other A/B step), '-stats',
 // and every load in the same car ('car', default the Serata, as a car token: js/carreg.js carKey), so both sides draw the same body.
@@ -1238,7 +1238,7 @@ if (MODE === 'regress') (async () => {
   document.getElementById('cp').onclick = () => { const ta = document.getElementById('ta'); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => document.execCommand('copy')); document.getElementById('ok').textContent = 'Copied'; };
   window.__regressDone = txt;
 })(); else
-// bench.html?mode=gpu[&spot=fest,pinewood,neon][&tod=14][&settle=40][&t=extra,tokens] : GPU ms per render pass (docs/perf/IDEAS-8DEC.md
+// bench.html?mode=gpu[&spot=fest,pinewood,neon][&tod=14][&settle=40][&t=extra,tokens] : GPU ms per render pass (docs/archive/perf/IDEAS-8DEC.md
 // "Step 0"). Each spot loads once with nodyn, the pinned hour and '-gpupass' (js/drive.js: triangles and draws per pass, test hook
 // __drive.gpuPasses), settles, then 8 readings 1.25 s apart of the timestamp pool (render passes; the compute passes are resolved
 // here, the game never reads them); per pass the median ms, triangles and draws. WebGL2 or no 'timestamp-query': says so.
@@ -1325,54 +1325,22 @@ const DRY = Q.get('dry') === '1', FAILSTEP = +(Q.get('failstep') || 0) || 0;
 // the lead's draw-call opt-ins of 8 Dec (terrbatch at fest, instcull and shadowkey at neon, skycull at Pinewood).
 // quick (~15 min before 8 Dec): terrbatch and instcull (the biggest draw-call cuts) plus the three answers that unblock a default decision, one round each at the rule-3 settle (40 s): memory cuts in
 // the hitch run over the city and away from it (cityevict needs both), the Low wheels at ashby, the tree hand-over at Pinewood.
-// 8 Dec (docs/perf/GOVERNOR-8DEC.md, ~24 min now): how sharp it can go (fixed 66 / 70 / 75 % at Pinewood, the heaviest GPU spot) and
+// 8 Dec (docs/archive/perf/GOVERNOR-8DEC.md, ~24 min now): how sharp it can go (fixed 66 / 70 / 75 % at Pinewood, the heaviest GPU spot) and
 // whether '-govlate' raises the scale and stays smooth with the governor running ('-govon') at the festival and in the city.
-const SUITES = {
-  perf: ['mode=hitch&t=instcull,instprev,towpre', 'mode=hitch&t=warm2', 'mode=hitch&t=memdbg,memfreeold,cityevictold', 't=peds2old,nopeds&spot=neon', 't=peds3r2&spot=neon',
-    't=treefade&spot=pinewood&rounds=3', 't=pedavoid&spot=neon', 't=lowwheelfullold', 't=parkednew&spot=neon', 't=trafnew&spot=neon', 't=driveways&spot=ashby',
-    't=terrbatch&spot=fest', 't=instcull&spot=neon', 't=shadowkey&spot=neon', 't=skycull&spot=pinewood', 't=shadowfar&spot=fest', 't=bloom3&spot=neon&tod=22'],
-  quick: ['mode=hitch&t=memdbg,memfreeold,cityevictold&legs=city,coast', 't=lowwheelfullold&rounds=1&settle=40', 't=treefade&spot=pinewood&rounds=1&settle=40',
-    't=terrbatch&spot=fest&rounds=1&settle=40', 't=instcull&spot=neon&rounds=1&settle=40',
-    't=s66,s70,s75&spot=pinewood&rounds=1&settle=40', 'mode=hitch&t=govon,govlate&legs=fest,city'],
-  ideas: [ // docs/perf/IDEAS-8DEC.md: one line per idea built
-    'mode=hitch&t=splitpass&legs=fest,city',
-    't=taapp&spot=pinewood&rounds=2', 't=taacr&spot=pinewood&rounds=2', 'mode=hitch&t=taapp&legs=fest,city',
-    'mode=hitch&t=govon,govlate&legs=fest,city&secs=90', 'mode=hitch&t=lowstart66&legs=fest,city', // docs/perf/GOVERNOR-8DEC.md "Round 2"
-    't=terrbatch&spot=fest&rounds=2', 'mode=hitch&t=terrbatch&legs=fest,coast', // merged 1 km terrain cells (8 Dec rebuild)
-    't=nativeout&spot=pinewood&rounds=2', 't=nativeout&spot=neon&rounds=1&tod=22', 't=nativeout-nativepx&spot=pinewood&rounds=2',
-    't=treefade2&spot=pinewood&rounds=2', // tree hand-over round 3: a 0.4 s grow when a tree crosses its swap distance, whole trees at rest, kept in the near set until its shrink ends (docs/perf/LOOKREG-8DEC.md)
-    'mode=start&t=cardhull&secs=45', // idea 5, the build after the load: its frames against the same seconds of the game as it is (it goes live ~15-25 s after the first frame, so a 45 s record; the 40-50 s settle of the step below never sees it)
-    't=cardhull&spot=pinewood&rounds=2', // idea 5: far-tree impostor cards trimmed to an 8-vertex outline of their opaque pixels (js/cardhull.js; round 2: built after the load, '-cardhull1' = round 1)
-  ],
-};
-SUITES.look1 = ['t=cardhull-taacr-nativeout&spot=pinewood&rounds=2', 't=cardhull-taacr-nativeout&spot=neon&rounds=1&tod=22', 't=cardhull-taacr-nativeout&spot=fest&rounds=2', 'mode=hitch&t=cardhull,taacr,nativeout&legs=fest,city']; // 9 Dec: the sharper-picture set paid for by -cardhull (laptop ideas run: cardhull -1.67 ms, taacr +0.50, nativeout +0.55 at pinewood), all three together against the default
+// Finished suites were removed on 22 Dec (their results: docs/perf/results/); what is left measures switches still undecided.
+const SUITES = {};
 SUITES.gfx1 = ['mode=gpu', 'mode=gpu&t=gfx1', 't=gfx1&spot=pinewood&rounds=2', 't=gfx1&spot=neon&rounds=1&tod=22', 't=gfx1&spot=fest&rounds=2']; // 9 Dec (docs/perf/GFX-9DEC.md): picture polish at no frame cost, clarity + day grade + night grade together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the last pass, 'canvas {r:1:5}')
 SUITES.gfx2 = ['mode=gpu', 'mode=gpu&t=gfx2', 't=gfx2&spot=pinewood&rounds=2', 't=gfx2&spot=fest&rounds=2', 't=gfx2&spot=neon&rounds=1&tod=22', 'mode=hitch&t=gfx2&legs=fest,city']; // 9 Dec (docs/perf/GFX2-9DEC.md): cloud shadows + far tree shadows + darker towers at night together against the default; steps 1 and 2 are GPU ms per pass without and with it (compare the main pass, 'canvas {r:3:8}'), ~23 min
-SUITES.start = ['mode=start']; // 9 Dec: the first seconds of a load, each default change since 7 Dec reverted alone, and -pacestart2 (mode=start above)
-SUITES.start2 = ['mode=start&t=splashhold,splashhold2']; // 9 Dec (docs/perf/SPLASHHOLD-9DEC.md): the game as it is against the splash held until the world is built (-splashhold) and until the shader warm-up is done too (-splashhold2); 2 loads each + a warm-up, ~6 min. Each load's first 10 s count from its own splash.
-SUITES.start7 = ['mode=start&t=startslice4,startslice5&rounds=3&secs=40']; // 11 Dec (docs/perf/STARTSLICE5-11DEC.md): the game as it is against round 4 (-startslice4) and round 5 (-startslice5); 3 loads each in turn + a warm-up, 40 s records (~11 min); judge 'summary 2' and the per-window verdicts 10-15 / 15-20 / 20-25 / 25-40 s with 'verdict 5-10 s'; runs on whichever card and tier the browser picks
-SUITES.start7low = ['mode=start&t=startslice4,startslice5&rounds=3&secs=40&q=low']; // 11 Dec: the same as start7 with every load forced to the Low tier (-qlow), so one link measures Low on either card
-SUITES.start8 = ['mode=start&t=ss5share,ss5share-ss5near&rounds=3&secs=40']; // 14 Dec (docs/perf/STARTSLICE5-11DEC.md '14 Dec'): the game as it is against shader sharing alone (-ss5share, no slicing) and sharing + far objects left out of the warm-up (-ss5share-ss5near); 3 loads each in turn + a warm-up, 40 s records (~11 min); judge 'summary 2' and the per-window verdicts as start7; runs on whichever card and tier the browser picks
-SUITES.start9 = ['mode=start&t=ss5shareoff-ss5nearoff,ss5trickleoff&rounds=3&secs=40']; // 14 Dec: the 14 Dec default (shader sharing, far objects warmed later and trickled in from 20 s) against the game before it (-ss5shareoff-ss5nearoff) and against the default without the trickle (-ss5trickleoff); 3 loads each + a warm-up, ~8 min. Read seconds 10-15 and 20-40 from the per-second rows (the verdict line judges the first 10 s). suite=start8 / start8low are retired: their tokens are the default now
-SUITES.start10 = ['mode=start&t=treeworker,twbake&rounds=3&secs=40']; // 15 Dec (docs/perf/STARTPROF-15DEC.md items 2 and 4): the game as it is against the forest's array work in a Web Worker (-treeworker) and the worker + the impostor atlas baked behind the loading screen (-twbake); 3 loads each + a warm-up, ~8 min. Read the longest long task near 'trees' in the load steps (default: one 1.8-2.0 s task), the tree sub-steps in 'load steps', and 'splash gone' (twbake may hold it a little)
-SUITES.start8low = ['mode=start&t=ss5share,ss5share-ss5near&rounds=3&secs=40&q=low']; // 14 Dec: the same as start8 with every load forced to the Low tier (-qlow)
-SUITES.start11 = ['mode=start&t=treeworker,twbake&rounds=3&secs=40']; // 15 Dec (docs/perf/TIMECTL-15DEC.md): the same loads as start10, read with the v2 report: 'summary 4' (time to control: first control, first rendered response, responsive), 'summary 5' (the five windows 0-5 ... 20-40 s), 'switches' (was the worker really used) and 'verdict v2'; ~8 min
-SUITES.start12 = ['mode=start&t=treeworker,twinnodes,treeworker-twinnodes&rounds=3&secs=40']; // 15 Dec (plan work order B, docs/review/GRAPHICS-PERFORMANCE-PLAN-15DEC.md): current / tree worker / twin node reuse / both, slicing off, v2 report
 SUITES.start13 = ['mode=pair&a=default&b=treeworker&pairs=5&secs=60']; // 16 Dec (plan v2 item 5, docs/perf/TIMECTL2-16DEC.md): the tree worker (B) against the game as it is (A) in 5 alternating pairs (A B, B A, B A, A B, A B), 60 s records, a warm-up per arm; ~17 min. Read 'pair verdict', 'PRIMARY delta' and the 20-60 s rows
 SUITES.start13low = ['mode=pair&a=default&b=treeworker&pairs=5&secs=60&q=low']; // the same, every load forced to Low
 SUITES.start14 = ['mode=pair&a=treeworker&b=treeworker-twinnodes&pairs=5&secs=60']; // 16 Dec (plan v2 items 3 and 5): tree worker + twin nodes (B) against the tree worker alone (A), 5 alternating pairs, 60 s records; ~17 min. A load whose twin nodes report no shares or a fallback is not counted (switch not verified)
 SUITES.start14low = ['mode=pair&a=treeworker&b=treeworker-twinnodes&pairs=5&secs=60&q=low']; // the same, every load forced to Low
-SUITES.start6 = ['mode=start&t=startslice3,startslice4&rounds=3']; // 11 Dec (docs/perf/STARTSLICE4-11DEC.md): the game as it is against round 3 (-startslice3) and round 4 (-startslice4: round 3 + one time budget per frame shared by the build slices, the shader warm-up and the world dressing's pieces, until the start-up is done); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min; judge seconds 5-10 by 'summary 3' and 'verdict 5-10 s'
-SUITES.start5 = ['mode=start&t=treeslice-grassslice,startslice3&rounds=3']; // 11 Dec (docs/perf/STARTSLICE3-11DEC.md): the game as it is against round 1 (-treeslice-grassslice) and round 3 (-startslice3: round 1 + the pacer held at its start rate until the start-up is done, the shader warm-up from the forest on, the ground dressing and furniture shown once their shaders are built, the tree-card outlines later and in smaller slices); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
-SUITES.start4 = ['mode=start&t=treeslice-grassslice,startslice2&rounds=3']; // 10 Dec (docs/perf/STARTSLICE2-10DEC.md): the game as it is against the start-up slicing of round 1 (-treeslice-grassslice) and round 2 (-startslice2: round 1 + the tree variants grown during the first frame's shader compile, the shader warm-up from the first frame on screen, each late piece shown once its meshes were warmed); 3 loads each in turn (A B C A B C A B C) + a warm-up, ~8 min
-SUITES.start3 = ['mode=start&t=treeslice,grassslice,treeslice-grassslice']; // 9 Dec (docs/perf/STARTSLICE-9DEC.md): the game as it is against the forest build in ~10 ms slices (-treeslice), the grass density field and road furniture in slices (-grassslice) and both; 2 loads each + a warm-up, ~8 min
 SUITES.lamps = ['mode=lamps']; // 10 Dec (docs/cars/LAMPFIX-10DEC.md): the Serata's black dots in the left tail lamp, braking at night: the game as it is, '-nandbg' (NaN-guarded pixels magenta), '-nandbg-lensflat' (no normal map in the lens); 3 loads, ~4 min
-SUITES.pace1 = ['mode=regress&dyn=1&q=low&t=pacehold-paceback&places=neon@22:2,summit:2&settle=20&park=10&drive=60&carleg=0']; // 14 Dec (docs/perf/PACEHOLD-14DEC.md): real play on Low (governor and pacer live, AutoCruise 60 s) at the night city and Summit, the game as it is against '-pacehold-paceback', A B B A, ~16 min
-// 18 Dec (docs/perf/HIGHWAY-18DEC.md): the highway baseline on the game as it is: full throttle into Neon (first exposure + repeat), the same lane at half throttle, outbound, Summit Pass, and inbound at night; ~11 min. highway1low: the same, every load forced to Low. highwayrec: the recorder's own cost (frame log on / off, 2 pairs, ~7 min)
+// 18 Dec (docs/archive/perf/HIGHWAY-18DEC.md): the highway baseline on the game as it is: full throttle into Neon (first exposure + repeat), the same lane at half throttle, outbound, Summit Pass, and inbound at night; ~11 min. highway1low: the same, every load forced to Low. highwayrec: the recorder's own cost (frame log on / off, 2 pairs, ~7 min)
 SUITES.highway1 = ['mode=route&route=neonin&passes=2', 'mode=route&route=neonmod&passes=1', 'mode=route&route=neonout&passes=1', 'mode=route&route=summit&passes=1', 'mode=route&route=neonin&passes=2&tod=22'];
 SUITES.highway1low = SUITES.highway1.map((q) => q + '&q=low');
 SUITES.highwayrec = ['mode=route&route=neonin&passes=1&overhead=1&pairs=2'];
-// v3 suites, redesigned v4 (18 Dec, docs/review/V4-BENCH-18DEC.md; first 18 Dec, docs/perf/HITCH-18DEC.md). ONE link per
+// v3 suites, redesigned v4 (18 Dec, docs/archive/review/V4-BENCH-18DEC.md; first 18 Dec, docs/archive/perf/HITCH-18DEC.md). ONE link per
 // browser, unattended, one Copy result. Four measures, each labelled and compared on its own:
 //   FIRST exposure: route pass 1 of each load (the road met for the first time in that page load; the browser's HTTP and
 //     GPU shader caches are warm after the first load, so this is not a first visit); in v3b the 0-10 s windows of a load;
@@ -1387,17 +1355,17 @@ SUITES.highwayrec = ['mode=route&route=neonin&passes=1&overhead=1&pairs=2'];
 // the route step is the game as it is, one load. v3low: every load forced to Low. Entries: 'tricklestill' (candidate C1: the
 // far-object trickle warm-up only while the car stands; its proof window.__proof.tricklestill comes from the switch itself).
 const V3PAIRS = ['tricklestill'];
-// (v5, 19 Dec, docs/review/V5-BENCH-19DEC.md F) the timing loads carry no attribution: the frame log's cause attribution ('-rtattr')
+// (v5, 19 Dec, docs/archive/review/V5-BENCH-19DEC.md F) the timing loads carry no attribution: the frame log's cause attribution ('-rtattr')
 // is its own one-load step (&attr=1, labelled ATTRIBUTION, never compared), after the timing step; about +2 min (v3 about 43 min in all)
 SUITES.v3 = ['mode=route&route=neonin&passes=3&tail=30' + (V3PAIRS.length ? '&pairs=5&t=' + V3PAIRS.join(',') : '&pairs=1'), 'mode=route&route=neonin&passes=1&pairs=1&x=rtattr&attr=1', 'mode=start&t=srattr&rounds=1&secs=20'];
 SUITES.v3low = SUITES.v3.map((q) => q + '&q=low');
-// v3b (docs/world/LOOK2-18DEC.md): the forest's pipelines made behind the loading screen (-treepipes, implies -twbake) against
+// v3b (docs/archive/world/LOOK2-18DEC.md): the forest's pipelines made behind the loading screen (-treepipes, implies -twbake) against
 // -twbake alone, 5 alternating pairs + 2 warm-ups, 60 s records: FIRST exposure = the 0-10 s windows (the claim: the Intel gap
-// about 1.3 s after the splash, docs/perf/HITCH-18DEC.md), DEFERRED = the 20-60 s windows (whether the work moved later).
+// about 1.3 s after the splash, docs/archive/perf/HITCH-18DEC.md), DEFERRED = the 20-60 s windows (whether the work moved later).
 // REPEAT and SUSTAINED do not apply to a start-up claim (they are v3's). Estimate 12 loads x 84 s, about 17 min.
 SUITES.v3b = ['mode=pair&a=twbake&b=treepipes&pairs=5&secs=60'];
 SUITES.v3blow = SUITES.v3b.map((q) => q + '&q=low');
-// v5 (19 Dec, docs/review/V5-BENCH-19DEC.md F; Codex v4 test order; links bench.html?suite=v5, bench.html?suite=v5low,
+// v5 (19 Dec, docs/archive/review/V5-BENCH-19DEC.md F; Codex v4 test order; links bench.html?suite=v5, bench.html?suite=v5low,
 // bench.html?suite=v5gate): first the short gate comparison, the game as it is against '-buildorderold' (the solid gate off: a
 // CONTROLLED DIAGNOSTIC, &diag=1, never a candidate verdict): navigation to control (the first command the physics consumed; 'not
 // reported' on a build without window.__ctl), first visible motion, sustained response, stalls and collision contacts per arm;
@@ -1407,12 +1375,9 @@ SUITES.v3blow = SUITES.v3b.map((q) => q + '&q=low');
 // v5low: every load forced to Low. v5gate: the first step alone.
 SUITES.v5 = ['mode=pair&a=default&b=buildorderold&pairs=3&secs=20&diag=1', 'mode=pair&a=default&b=densfast&pairs=5&secs=40'];
 SUITES.v5low = SUITES.v5.map((q) => q + '&q=low');
-SUITES.v5gate = SUITES.v5.slice(0, 1);
-// all (19 Dec, docs/review/V6-BENCH-19DEC.md 'suite all'): ONE unattended link per browser: v5, then the v3 timing steps; a list of step
+// all (19 Dec, docs/archive/review/V6-BENCH-19DEC.md 'suite all'): ONE unattended link per browser: v5, then the v3 timing steps; a list of step
 // descriptors (SUITEX.all, set just after the SUITEX block below); later steps (AutoCruise 2.0 turn runs) are appended to it as data
-SUITES.regress = ['mode=regress']; // 10 Dec (docs/perf/REGRESS-10DEC.md; owner: "doesn't seem like it runs as well since that last update"): steady play in the Serata, the game as it is against every default change since the 7 Dec evening build reverted at once ('all7'), A B B A parked then driving at neon, pinewood and fest by day and A B at neon at night, a warm-up first; if his saved car is not the Serata, a parked A B B A leg at pinewood compares it; 14-18 loads, ~19-23 min
-SUITES.ideas.unshift('mode=gpu'); // Step 0: GPU ms per pass at fest, pinewood, neon
-SUITES.ideas.push('t=grasslod&spot=fest&rounds=2'); // 5b: near-ring grass blades in 2 segments past 12 m
+SUITES.grass21 = ['mode=gpu&spot=fest,pinewood', 'mode=gpu&spot=fest,pinewood&t=grasstint21', 't=grasstint21&spot=fest&rounds=2', 't=grassreject21&spot=fest&rounds=2', 't=grassreject21&spot=pinewood&rounds=2', 'mode=start&t=grassmask21&rounds=3&secs=20']; // 21 Dec (docs/perf/GRASS-21DEC.md): steps 1-2 GPU ms per pass without and with the 14 m grass tint worked out per clump (compare the main pass); steps 3-5 frame times A/B at fest and Pinewood with the tint and with the grass cull's early rejects (the compute is not in the per-pass GPU times); step 6 the load with the garage keep-out through a grid (read the time up to the 'grass' mark in the load steps; the expected gain is tens of ms, likely inside the noise). All three keep the same picture; ~35 min
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
 // (19 Dec) the suite runner's rules in one block, tested by node tools/suitetest.mjs: a suite is a list of steps; a step is a
 // bench query string (the older suites) or a descriptor { title, run, why } (suite=all). Append a descriptor to a list to add
@@ -1505,6 +1470,24 @@ const SUITEX = (() => {
 })();
 /*SUITEX-END*/
 SUITES.all = SUITEX.all(SUITES); // suite all: SUITES.all.push({ title, run }) adds a step
+// park21 (21 Dec, docs/perf/PARKSTUTTER-21DEC.md; GPT review P1a / P1b): the city's parked lot on neonin, Medium / High only (Low
+// already builds it the '-parkone21' way): default vs '-parkbuild21' (no copy of a design's body when the page already has it)
+// vs '-parkone21' (one instanced mesh per level for all designs, as Low), 5 matched pairs each, 3 passes + 30 s standing
+// (~60 min); then one attribution load each of default and '-parkone21' ('-rtattr', compared with nothing, ~3 min). Read the
+// 500 m row (the 551 m gap) and the 600-700 m rows (the warm-up burst). Nothing here changes the other suites.
+SUITES.park21 = ['mode=route&route=neonin&passes=3&tail=30&pairs=5&t=parkbuild21,parkone21', 'mode=route&route=neonin&passes=1&pairs=1&t=parkone21&x=rtattr&attr=1'];
+// city21 (21 Dec, docs/perf/CITYHITCH-21DEC.md; GPT review P1c): the recurring city-entry hitch on neonin (Edge on Low: 79-91 ms
+// at 1727-1745 m in every pass), forced Low ('-qlow'), for Edge on the Intel graphics. Default vs '-cevwarm21' (an EXPERIMENT:
+// a cluster made again is uploaded in a quiet frame after its reply instead of the frame it swaps in) vs '-cityevictold' (a
+// DIAGNOSTIC: no cluster is dropped, so none is made again; more memory, read the heap / geometries at the pass ends), 5 matched
+// pairs each, 3 passes + 30 s standing (~65 min); then one attribution load each of default and '-cevwarm21' ('-rtattr' with
+// '-citylog': the gap list names 'cev show' = a made-again cluster's first draw, 'cev warm' = its no-instance draw, ~6 min).
+// Read the 1700 m rows of passes 2 and 3. Nothing here changes the other suites.
+SUITES.city21 = ['mode=route&route=neonin&passes=3&tail=30&pairs=5&q=low&t=cevwarm21', 'mode=route&route=neonin&passes=2&pairs=1&q=low&t=cevwarm21&x=rtattr-citylog&attr=1'];
+// mem21 (21 Dec, docs/perf/STEP7M-21DEC.md; GPT review step 7): the props' merged-away pieces let go ('-propsclear21') against the
+// game as it is, A/B/A/B hitch runs over fest, city and coast with the memory history ('-memdbg'): heap at the end of each run
+// and its per-minute history, frame pacing and hitches per leg (~20 min). Nothing here changes the other suites.
+SUITES.mem21 = ['mode=hitch&t=memdbg&legs=fest,city,coast', 'mode=hitch&t=memdbg,propsclear21&legs=fest,city,coast', 'mode=hitch&t=memdbg&legs=fest,city,coast', 'mode=hitch&t=memdbg,propsclear21&legs=fest,city,coast'];
 SUITES.trickle = [SUITES.all[2]]; // 20 Dec (docs/perf/BENCHTIER-20DEC.md): step 3 of suite all alone (default vs -tricklestill on neonin, 5 matched pairs), the step the 19 Dec Chrome run voided by mixing tiers; the suite page adds the tier pin and the saved graphics state lines
 const est = SUITEX.estOf, dry = SUITEX.dryOf, mins = SUITEX.mins, clock = SUITEX.clock;
 document.title = 'Gridless test suite';

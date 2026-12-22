@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- One-link picture evidence on the owner's laptop (WebGPU or WebGL2): loads the game in a frame with a route replay and '-evid<set>' (js/evidence.js), one Copy result at the end; tools/evidencedecode.mjs reads it. docs/world/EVIDENCE-18DEC.md. On the test site as evidence.html (one line in tools/site.sh). -->
+<!-- One-link picture evidence on the owner's laptop (WebGPU or WebGL2): loads the game in a frame with a route replay and '-evid<set>' (js/evidence.js), one Copy result at the end; tools/evidencedecode.mjs reads it. docs/archive/world/EVIDENCE-18DEC.md. On the test site as evidence.html (one line in tools/site.sh). -->
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <title>Gridless picture test</title>
 <style>
@@ -15,7 +15,7 @@ button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:#ff5a
 <div id="bar"><span id="msg">Starting…</span><div id="prog"><i></i></div></div>
 <div id="res"><div id="card"><h1 id="h"></h1><p id="p"></p><button id="copy">Copy result</button> <span id="ok"></span><textarea id="txt" readonly></textarea></div></div>
 <script type="module">
-// One-link picture evidence (docs/world/EVIDENCE-18DEC.md): evidence.html?set=grass|shimmer|shadow|night|all [&q=low|high]
+// One-link picture evidence (docs/archive/world/EVIDENCE-18DEC.md): evidence.html?set=grass|shimmer|shadow|night|all [&q=low|high]
 // [&t=token1,token2: extra game tokens on every load] [&dry=1: Low only, for a quick check]. Each load replays a recorded
 // route ('-route<name>') with '-evid<set>' (js/evidence.js), read-only for the save ('-rosave'), then the next load; at the
 // end one Copy result (text with metrics and small JPEG thumbnails; tools/evidencedecode.mjs turns it into pictures).
